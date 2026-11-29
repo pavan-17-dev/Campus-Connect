@@ -2,15 +2,17 @@
 
 | Suite | Tool | Tests | Needs |
 |---|---|---|---|
-| Backend | Django test runner (on PostgreSQL) | 126 | PostgreSQL + `backend/.env` |
+| Backend | Django test runner (on PostgreSQL) | 128 | PostgreSQL + `backend/.env` |
 | Frontend unit | Vitest + React Testing Library | 26 | Nothing (uses sample data) |
 | End-to-end | Playwright (Chromium) | 16 | Backend and frontend running, demo data loaded |
+
+**Shortcut:** from the project folder, `npm test` runs the backend and frontend unit tests one after the other and prints a summary.
 
 ## 1. Backend tests
 ```bash
 cd backend
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
-python manage.py test              # all 126 tests
+python manage.py test              # all 128 tests
 ```
 Useful variations:
 ```bash
@@ -65,25 +67,21 @@ cd frontend
 npx playwright install chromium
 ```
 
-**Each run** needs three terminals.
-
-Terminal 1, the backend with demo data:
+**Each run:** start the app in one terminal (from the project folder):
 ```bash
-cd backend
-source .venv/bin/activate
-python manage.py seed_demo_data --with-admin
-python manage.py runserver
-```
-Terminal 2, the frontend:
-```bash
-cd frontend
 npm run dev
 ```
-Terminal 3, the tests:
+Then run the tests in a second terminal:
 ```bash
-cd frontend
 npm run test:e2e
 ```
+To test the single-server mode (`npm start`) instead, point the tests at port 8000:
+```bash
+E2E_BASE_URL=http://localhost:8000 npm run test:e2e
+```
+(Windows PowerShell: `$env:E2E_BASE_URL="http://localhost:8000"; npm run test:e2e`)
+
+The demo accounts must exist, so run `python manage.py seed_demo_data --with-admin` once beforehand.
 
 > **Rate limit:** the suite logs in many times in a row. With the default limit (10 logins per minute) some tests get "Too many attempts". For local test runs, add this to `backend/.env` and restart `runserver`:
 > ```env

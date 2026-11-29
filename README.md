@@ -11,27 +11,48 @@ Full backend documentation (setup, every API endpoint, tests, deployment) is in 
 
 ## Quick start
 
-**1. Backend** (needs Python 3.12+ and PostgreSQL; database setup is in the backend README):
+### One-time setup
+You need **Python 3.12+**, **Node.js 18+** and **PostgreSQL 14+**. Database creation is explained in [backend/README.md](backend/README.md#2-create-the-database).
+
+Backend (in a terminal):
 ```bash
 cd backend
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env            # set SECRET_KEY, DEBUG=True, DATABASE_URL, GEMINI_API_KEY
+cp .env.example .env             # Windows: copy .env.example .env  → then set DEBUG=True, SECRET_KEY, DATABASE_URL
 python manage.py migrate
-python manage.py seed_demo_data # optional demo data
-python manage.py runserver      # http://localhost:8000/api/docs/
+python manage.py seed_demo_data --with-admin   # optional demo data
 ```
-
-**2. Frontend:**
+Frontend:
 ```bash
 cd frontend
 npm install
-cp .env.example .env.local      # VITE_USE_API=true, VITE_API_BASE_URL=http://localhost:8000/api
-npm run dev                     # http://localhost:5173
 ```
 
-> **Demo login:** after `seed_demo_data`, log in as `demo.student@bmsce.ac.in` with password `CampusDemo@2026`.
-> The app uses the Django API by default. To run the frontend alone for an offline demo, set `VITE_USE_API=false` to use the built-in sample data.
+### Run everything with one command
+From the **project folder** (the one containing `backend/` and `frontend/`), pick one:
+
+| Command | What it does | Open |
+|---|---|---|
+| `npm run dev` | Starts Django **and** the React dev server together, with live reload when you edit code | http://localhost:5173 |
+| `npm start` | Builds the React app, then **one server** (Django) serves the website, the API and the admin, which is simplest for a demo | http://localhost:8000 |
+| `npm test` | Runs the backend tests **and** the frontend unit tests | |
+| `npm run test:e2e` | Browser tests (keep `npm run dev` running in another terminal) | |
+
+Both run commands first apply any new database migrations automatically, explain clearly if PostgreSQL isn't running, and stop everything with **Ctrl+C**.
+
+| Address (`npm start`) | What |
+|---|---|
+| http://localhost:8000/ | The Campus Connect website |
+| http://localhost:8000/api/docs/ | API documentation (Swagger) |
+| http://localhost:8000/admin/ | Django admin |
+| http://localhost:8000/admin-panel | The app's own admin dashboard (admins only) |
+
+> **Demo login:** after `seed_demo_data`, log in as `demo.student@bmsce.ac.in` / `CampusDemo@2026` (admin: `admin@campusconnect.ac.in`).
+> No `.env` file is needed in `frontend/` for local use: the app calls `/api` on the same address, and Vite forwards it to Django. For an offline demo with built-in sample data and no backend, create `frontend/.env.local` with `VITE_USE_API=false`.
+
+You can still run the two servers separately: `python manage.py runserver` in `backend/` and `npm run dev` in `frontend/`.
 
 ## Pages
 
@@ -51,7 +72,7 @@ npm run dev                     # http://localhost:5173
 | `/my-products`, `/orders`, `/notifications` 🔒 | Shortcuts to those dashboard tabs |
 | `/wishlist` | Saved products (stored on the server when logged in) |
 | `/messages` 🔒 | Conversation list and chat window |
-| `/admin` 🔒 admin | Live stats, listings chart, category breakdown, activity feed, user/listing/report management |
+| `/admin-panel` 🔒 admin | Live stats, listings chart, category breakdown, activity feed, user/listing/report management |
 | `/about`, `/contact`, `/help`, `/privacy`, `/terms` | Info pages; the contact form saves to the backend |
 
 🔒 = redirects to login and returns afterwards. The navbar has a **notification bell** for order updates and new messages, and a floating **AI Assistant** in the bottom-right corner.
@@ -70,18 +91,16 @@ npm run dev                     # http://localhost:5173
 ## Tests
 
 ```bash
-cd backend && python manage.py test      # 126 backend tests (PostgreSQL)
+npm test             # 128 backend tests (PostgreSQL) + 26 frontend unit tests
 ```
 ```bash
-cd frontend && npm test                  # 26 frontend unit tests
-```
-```bash
-cd frontend && npm run test:e2e          # 16 browser tests (needs both servers running, see docs/TESTING.md)
+npm run test:e2e     # 16 browser tests (keep `npm run dev` running in another terminal; see docs/TESTING.md)
 ```
 
 ## Project structure
 
 ```
+package.json, scripts/    # one-command scripts: npm run dev / npm start / npm test
 render.yaml               # Render Blueprint (database + API service)
 docs/                     # database docs, deployment, testing, project report, screenshots
 backend/                  # Django project – see backend/README.md

@@ -1,7 +1,10 @@
 import axios from 'axios';
 
-// Base URL of the Django REST Framework API (e.g. https://campus-connect.onrender.com/api)
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
+// Where the Django API lives.
+// - Locally (npm run dev / npm start) leave VITE_API_BASE_URL empty: requests go to
+//   "/api" on the same address and Vite forwards them to Django.
+// - On Vercel set VITE_API_BASE_URL=https://<your-service>.onrender.com/api
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
 // The app uses the Django API. Set VITE_USE_API=false only for an offline demo
 // with the built-in sample data (no backend needed).

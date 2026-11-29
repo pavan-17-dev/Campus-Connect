@@ -124,13 +124,10 @@ python manage.py runserver
 - Swagger docs: http://localhost:8000/api/docs/
 - Django admin: http://localhost:8000/admin/
 
-### 7. Connect the React frontend
-In `frontend/.env.local`:
-```env
-VITE_API_BASE_URL=http://localhost:8000/api
-VITE_USE_API=true
-```
-Then run `npm run dev` in `frontend/`.
+### 7. Run with the React frontend
+From the project folder, `npm run dev` starts Django and the React dev server together (open http://localhost:5173). `npm start` builds React and serves the whole site from Django (open http://localhost:8000). No frontend `.env` is needed locally; see the root [README](../README.md#run-everything-with-one-command).
+
+When Django serves the built frontend (`frontend/dist`), every address that isn't `/api/`, `/admin/`, `/media/` or `/static/` returns React's `index.html`, so links like `/product/3` work on refresh. The folder location can be changed with `FRONTEND_DIST`.
 
 ---
 
@@ -316,11 +313,11 @@ Inputs are validated before reaching Gemini (length limits, no links or prompt-i
 ```bash
 cd backend
 source .venv/bin/activate
-python manage.py test                     # all 126 tests
+python manage.py test                     # all 128 tests
 python manage.py test orders              # one app
 python manage.py test core.tests.test_workflow -v 2   # the 10-step marketplace workflow
 ```
-The 126 tests cover authentication and verification, profiles, products and images, search and filters, the order lifecycle and **concurrent orders** (PostgreSQL row locking), messaging privacy, notifications, the wishlist, the AI endpoints (Gemini is mocked, so no key is needed), database constraints and transactions, and the full register-to-completed-order workflow. They run against PostgreSQL using `DATABASE_URL` (the user needs `CREATEDB`).
+The 128 tests cover authentication and verification, profiles, products and images, search and filters, the order lifecycle and **concurrent orders** (PostgreSQL row locking), messaging privacy, notifications, the wishlist, the AI endpoints (Gemini is mocked, so no key is needed), database constraints and transactions, and the full register-to-completed-order workflow. They run against PostgreSQL using `DATABASE_URL` (the user needs `CREATEDB`).
 
 Frontend unit tests and Playwright browser tests: see [docs/TESTING.md](../docs/TESTING.md).
 

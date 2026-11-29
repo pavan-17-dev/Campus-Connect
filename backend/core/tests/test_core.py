@@ -45,3 +45,34 @@ class CoreTests(APITestBase):
         self.assertEqual(len(reports), 1)
         res = self.client.patch(reverse("admin-report-detail", args=[reports[0]["id"]]), {"is_resolved": True})
         self.assertTrue(res.data["is_resolved"])
+
+
+class SingleServerModeTests(APITestBase):
+    """Django can serve the built React app (frontend/dist) so one server runs everything."""
+
+    def test_react_pages_get_index_html_but_api_stays_api(self):
+        import tempfile
+        from pathlib import Path
+
+        from django.test import override_settings
+
+        with tempfile.TemporaryDirectory() as dist:
+            Path(dist, "index.html").write_text("<div id=root></div><!-- campus connect build -->")
+            with override_settings(FRONTEND_DIST=Path(dist)):
+                for path in ["/", "/marketplace", "/product/3", "/dashboard?tab=orders", "/admin-panel"]:
+                    res = self.client.get(path)
+                    self.assertEqual(res.status_code, 200, path)
+                    self.assertIn(b"campus connect build", res.content)
+                self.assertEqual(self.client.get("/api/health/").json()["status"], "ok")
+                self.assertEqual(self.client.get("/api/does-not-exist/").status_code, 404)
+                self.assertEqual(self.client.get("/admin/").status_code, 302)  # Django admin login
+
+    def test_helpful_page_when_frontend_not_built(self):
+        from pathlib import Path
+
+        from django.test import override_settings
+
+        with override_settings(FRONTEND_DIST=Path("/nonexistent/dist")):
+            res = self.client.get("/marketplace")
+        self.assertEqual(res.status_code, 404)
+        self.assertIn(b"npm run build", res.content)

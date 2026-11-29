@@ -11,7 +11,9 @@ import { ToastProvider } from './context/ToastContext';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    {/* v7_startTransition is deliberately off: with it, navigation is applied a moment
+        after state changes (e.g. logout), which caused redirect and menu races. */}
+    <BrowserRouter future={{ v7_relativeSplatPath: true }}>
       <ToastProvider>
         <AuthProvider>
           <WishlistProvider>

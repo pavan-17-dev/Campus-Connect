@@ -7,7 +7,7 @@ import { WishlistProvider } from '../context/WishlistContext';
 /** Render a component inside the same providers the real app uses. */
 export function renderWithProviders(ui, { route = '/' } = {}) {
   return render(
-    <MemoryRouter initialEntries={[route]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter initialEntries={[route]} future={{ v7_relativeSplatPath: true }}>
       <ToastProvider>
         <AuthProvider>
           <WishlistProvider>{ui}</WishlistProvider>

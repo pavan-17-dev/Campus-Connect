@@ -82,3 +82,58 @@ class AdminStatsView(APIView):
                 "recent_activity": activity[:8],
             }
         )
+
+
+# --------------------------------------------------------------------------- #
+# Public endpoints: home page stats and the Contact Us form
+# --------------------------------------------------------------------------- #
+from rest_framework import permissions as drf_permissions  # noqa: E402
+from rest_framework import status as drf_status  # noqa: E402
+from rest_framework.throttling import ScopedRateThrottle  # noqa: E402
+
+from .serializers import ContactMessageSerializer  # noqa: E402
+
+
+@extend_schema(tags=["public"], responses={200: dict})
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def public_stats(request):
+    """GET /api/stats/ – real numbers for the home page hero."""
+    from accounts.models import StudentProfile
+    from products.models import Category, Product
+
+    User = get_user_model()
+    colleges = (
+        StudentProfile.objects.filter(user__role=User.Role.STUDENT, user__is_active=True)
+        .exclude(college="")
+        .values("college")
+        .distinct()
+        .count()
+    )
+    return Response(
+        {
+            "students": User.objects.filter(role=User.Role.STUDENT, is_active=True).count(),
+            "listings": Product.objects.visible().count(),
+            "available_listings": Product.objects.visible().available().count(),
+            "campuses": colleges,
+            "categories": Category.objects.count(),
+        }
+    )
+
+
+@extend_schema(tags=["public"], request=ContactMessageSerializer, responses={201: dict})
+class ContactView(APIView):
+    """POST /api/contact/ – the Contact Us form. Messages appear in the Django admin."""
+
+    permission_classes = [drf_permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "contact"
+
+    def post(self, request):
+        serializer = ContactMessageSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(user=request.user if request.user.is_authenticated else None)
+        return Response(
+            {"detail": "Thanks! Your message has been sent. We usually reply within 24 hours."},
+            status=drf_status.HTTP_201_CREATED,
+        )

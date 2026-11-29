@@ -174,6 +174,7 @@ REST_FRAMEWORK = {
         "ai": os.getenv("THROTTLE_AI", "10/min"),
         "ai_daily": os.getenv("THROTTLE_AI_DAILY", "100/day"),
         "messages": os.getenv("THROTTLE_MESSAGES", "30/min"),
+        "contact": os.getenv("THROTTLE_CONTACT", "5/hour"),
     },
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
 }

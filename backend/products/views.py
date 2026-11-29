@@ -3,7 +3,7 @@ from django.db.models import Count, Q
 from django_filters.rest_framework import DjangoFilterBackend
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
-from rest_framework import filters, generics, mixins, permissions, status, viewsets
+from rest_framework import filters, generics, mixins, permissions, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from accounts.permissions import IsAdminRole, IsVerifiedStudent
 
 from .filters import ProductFilter
-from .models import Category, Product, ProductImage, ProductReport
+from .models import Category, Product, ProductImage, ProductReport, WishlistItem
 from .permissions import IsSellerOrReadOnly
 from .serializers import (
     CategorySerializer,
@@ -289,3 +289,57 @@ class AdminReportViewSet(mixins.ListModelMixin, mixins.UpdateModelMixin, viewset
         report.is_resolved = bool(request.data.get("is_resolved", True))
         report.save(update_fields=["is_resolved"])
         return Response(self.get_serializer(report).data)
+
+
+# --------------------------------------------------------------------------- #
+# Wishlist (User ↔ Product many-to-many through WishlistItem)
+# --------------------------------------------------------------------------- #
+class WishlistAddSerializer(serializers.Serializer):
+    product = serializers.IntegerField()
+
+
+@extend_schema(tags=["wishlist"])
+class WishlistView(generics.GenericAPIView):
+    """
+    GET  /api/wishlist/          my saved listings (newest first)
+    POST /api/wishlist/ {product} save a listing (saving twice is harmless)
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+    serializer_class = ProductSerializer
+    pagination_class = None
+    filter_backends = []
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Product.objects.none()
+        return (
+            Product.objects.with_related()
+            .filter(wishlist_items__user=self.request.user, seller__is_active=True)
+            .order_by("-wishlist_items__created_at")
+        )
+
+    def get(self, request):
+        return Response(self.get_serializer(self.get_queryset(), many=True).data)
+
+    @extend_schema(request=WishlistAddSerializer, responses={200: ProductSerializer, 201: ProductSerializer})
+    def post(self, request):
+        data = WishlistAddSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        product = get_object_or_404(Product.objects.visible().with_related(), pk=data.validated_data["product"])
+        _, created = WishlistItem.objects.get_or_create(user=request.user, product=product)
+        return Response(self.get_serializer(product).data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+@extend_schema(tags=["wishlist"], responses={204: None})
+class WishlistItemView(generics.GenericAPIView):
+    """DELETE /api/wishlist/<product_id>/ – remove a listing from my wishlist."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    serializer_class = ProductSerializer
+
+    def delete(self, request, product_id):
+        deleted, _ = WishlistItem.objects.filter(user=request.user, product_id=product_id).delete()
+        if not deleted:
+            return Response({"detail": "This item is not in your wishlist."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(status=status.HTTP_204_NO_CONTENT)

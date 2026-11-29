@@ -14,6 +14,7 @@ from django.db import IntegrityError, transaction
 from rest_framework import status
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 
+from notifications import services as notifications
 from products.models import Product
 
 from .models import Order
@@ -58,7 +59,7 @@ def place_order(*, buyer, product_id, quantity=1, note="", meeting_point=""):
             raise ValidationError({"quantity": ["Each listing is a single item, so the quantity must be 1."]})
         try:
             with transaction.atomic():
-                return Order.objects.create(
+                order = Order.objects.create(
                     buyer=buyer,
                     seller=product.seller,
                     product=product,
@@ -71,6 +72,8 @@ def place_order(*, buyer, product_id, quantity=1, note="", meeting_point=""):
                 )
         except IntegrityError:
             raise OrderConflict("You already have an active order for this product.")
+        notifications.order_event(order, "new", actor=buyer)
+        return order
 
 
 def _require(order, user, role):
@@ -98,9 +101,13 @@ def accept_order(*, order_id, user):
         order.save(update_fields=["status", "updated_at"])
         product.status = Product.Status.RESERVED
         product.save(update_fields=["status", "updated_at"])
-        Order.objects.filter(product=product, status=Order.Status.PENDING).exclude(pk=order.pk).update(
-            status=Order.Status.REJECTED
-        )
+        # Everyone else who asked for this item is told it went to another buyer.
+        others = list(Order.objects.filter(product=product, status=Order.Status.PENDING).exclude(pk=order.pk))
+        Order.objects.filter(pk__in=[o.pk for o in others]).update(status=Order.Status.REJECTED)
+        for other in others:
+            other.status = Order.Status.REJECTED
+            notifications.order_event(other, "rejected", actor=user)
+        notifications.order_event(order, "accepted", actor=user)
         return order
 
 
@@ -111,6 +118,7 @@ def reject_order(*, order_id, user):
         _require_status(order, Order.Status.PENDING)
         order.status = Order.Status.REJECTED
         order.save(update_fields=["status", "updated_at"])
+        notifications.order_event(order, "rejected", actor=user)
         return order
 
 
@@ -126,6 +134,7 @@ def cancel_order(*, order_id, user):
         if was_accepted and product and product.status == Product.Status.RESERVED:
             product.status = Product.Status.AVAILABLE
             product.save(update_fields=["status", "updated_at"])
+        notifications.order_event(order, "cancelled", actor=user)
         return order
 
 
@@ -140,4 +149,5 @@ def complete_order(*, order_id, user):
         if product:
             product.status = Product.Status.SOLD
             product.save(update_fields=["status", "updated_at"])
+        notifications.order_event(order, "completed", actor=user)
         return order

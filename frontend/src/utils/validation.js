@@ -33,7 +33,7 @@ export const validateRegister = (v) => {
 export const MAX_IMAGES = 5;
 export const MAX_IMAGE_MB = 5;
 
-export const validateProduct = (v) => {
+export const validateProduct = (v, existingImageCount = 0) => {
   const errors = {};
   if (!v.name.trim()) errors.name = 'Product name is required.';
   else if (v.name.trim().length < 5) errors.name = 'Use at least 5 characters.';
@@ -44,7 +44,7 @@ export const validateProduct = (v) => {
   else if (Number(v.price) <= 0) errors.price = 'Price must be greater than ₹0.';
   else if (Number(v.price) > 500000) errors.price = 'Price looks too high for a student listing.';
   if (!v.condition) errors.condition = 'Select the product condition.';
-  if (!v.images.length) errors.images = 'Add at least one photo.';
+  if (!v.images.length && !existingImageCount) errors.images = 'Add at least one photo.';
   if (!v.location.trim()) errors.location = 'Campus location is required.';
   return errors;
 };

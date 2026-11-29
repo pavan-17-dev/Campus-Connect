@@ -26,7 +26,11 @@ export const login = async ({ email, password, remember }) => {
   return user;
 };
 
-/** POST /api/auth/register/ */
+/**
+ * POST /api/auth/register/ → { user, access, refresh }.
+ * The new student is logged in straight away; a verification link is emailed.
+ * Returns { user, loggedIn }.
+ */
 export const register = async (values) => {
   if (USE_API) {
     const { data } = await api.post('/auth/register/', {
@@ -37,11 +41,25 @@ export const register = async (values) => {
       password: values.password,
       confirm_password: values.confirmPassword,
     });
-    return normalizeUser(data.user);
+    tokenStorage.set(data, true);
+    return { user: normalizeUser(data.user), loggedIn: true };
   }
   await delay(800);
-  return { ...values, password: undefined };
+  return { user: { ...values, password: undefined }, loggedIn: false };
 };
+
+/** POST /api/auth/verify-email/ {uid, token} – the link from the welcome email. */
+export const verifyEmail = async (uid, token) => {
+  const { data } = await api.post('/auth/verify-email/', { uid, token });
+  return { detail: data.detail, user: normalizeUser(data.user) };
+};
+
+/** POST /api/auth/verify-email/resend/ */
+export const resendVerification = async () => (await api.post('/auth/verify-email/resend/')).data;
+
+/** POST /api/auth/password-reset/confirm/ {uid, token, new_password} */
+export const confirmPasswordReset = async (uid, token, newPassword) =>
+  (await api.post('/auth/password-reset/confirm/', { uid, token, new_password: newPassword })).data;
 
 /** GET /api/auth/profile/ – refreshes the cached user after a reload. */
 export const fetchProfile = async () => {
@@ -53,15 +71,24 @@ export const fetchProfile = async () => {
 export const updateProfile = async (changes) => {
   if (!USE_API) {
     await delay(300);
-    return changes;
+    const { profilePictureFile, removeProfilePicture, ...rest } = changes; // eslint-disable-line no-unused-vars
+    return rest;
   }
-  const { data } = await api.patch('/auth/profile/', {
+  // multipart/form-data so a new profile picture can be uploaded with the rest
+  const form = new FormData();
+  const fields = {
     full_name: changes.fullName,
     college: changes.college,
     student_id: changes.studentId,
+    department: changes.department,
+    year_of_study: changes.yearOfStudy,
     phone: changes.phone,
     bio: changes.bio,
-  });
+  };
+  Object.entries(fields).forEach(([key, value]) => value !== undefined && value !== null && form.append(key, value));
+  if (changes.profilePictureFile) form.append('profile_picture', changes.profilePictureFile);
+  if (changes.removeProfilePicture) form.append('profile_picture', '');
+  const { data } = await api.patch('/auth/profile/', form, { headers: { 'Content-Type': 'multipart/form-data' } });
   return normalizeUser(data);
 };
 

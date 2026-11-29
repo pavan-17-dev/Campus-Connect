@@ -1,0 +1,10 @@
+.cc-listing-row { display: flex; align-items: center; gap: 1rem; padding: 0.9rem 1.1rem; border-bottom: 1px solid var(--cc-border); }
+.cc-listing-row:last-child { border-bottom: 0; }
+.cc-listing-thumb img { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; }
+.cc-listing-info { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.cc-listing-actions { display: flex; gap: 0.4rem; align-items: center; }
+.cc-listing-actions .form-select { width: 125px; }
+@media (max-width: 575.98px) {
+  .cc-listing-row { flex-wrap: wrap; }
+  .cc-listing-actions { width: 100%; justify-content: flex-end; }
+}

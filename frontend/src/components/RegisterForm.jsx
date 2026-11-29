@@ -35,9 +35,14 @@ export default function RegisterForm() {
     setSubmitting(true);
     setServerError('');
     try {
-      await register(values);
-      toast('Account created! Please log in.');
-      navigate('/login', { state: { message: 'Registration successful. Log in with your student email.' } });
+      const { loggedIn } = await register(values);
+      if (loggedIn) {
+        toast('Welcome to Campus Connect! Check your inbox to verify your email.');
+        navigate('/dashboard', { replace: true });
+      } else {
+        toast('Account created! Please log in.');
+        navigate('/login', { state: { message: 'Registration successful. Log in with your student email.' } });
+      }
     } catch (err) {
       // Show the server's field errors (e.g. "email already exists") under each input.
       setErrors(getFieldErrors(err, { full_name: 'fullName', student_id: 'studentId', confirm_password: 'confirmPassword' }));

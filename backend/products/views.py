@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db.models import Count, Q
 from django_filters.rest_framework import DjangoFilterBackend
 from django.shortcuts import get_object_or_404
@@ -9,6 +10,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from accounts.permissions import IsAdminRole, IsVerifiedStudent
+from accounts.serializers import PublicUserSerializer
 
 from .filters import ProductFilter
 from .models import Category, Product, ProductImage, ProductReport, WishlistItem
@@ -212,6 +214,21 @@ class CategoryProductsView(FilteredProductListView):
             return Product.objects.none()
         category = get_object_or_404(Category, slug=self.kwargs["slug"])
         return Product.objects.visible().with_related().filter(category=category)
+
+
+@extend_schema(tags=["products"], summary="Public seller profile")
+class SellerDetailView(generics.RetrieveAPIView):
+    """GET /api/sellers/<id>/ – public seller card (no email, phone or student ID)."""
+
+    permission_classes = [permissions.AllowAny]
+    serializer_class = PublicUserSerializer
+    lookup_url_kwarg = "seller_id"
+
+    def get_queryset(self):
+        User = get_user_model()
+        return User.objects.filter(is_active=True).select_related("profile").annotate(
+            listing_count=Count("products", distinct=True)
+        )
 
 
 @extend_schema(tags=["products"], summary="Listings of one seller")

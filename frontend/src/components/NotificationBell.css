@@ -1,0 +1,14 @@
+.cc-bell { position: relative; }
+.cc-bell-panel { width: min(360px, calc(100vw - 24px)); padding: 0; right: -60px; overflow: hidden; }
+.cc-bell-head { display: flex; justify-content: space-between; align-items: center; padding: 0.8rem 1rem; border-bottom: 1px solid var(--cc-border); }
+.cc-bell-empty { padding: 1.5rem 1rem; text-align: center; color: var(--cc-muted); font-size: 0.9rem; }
+.cc-bell-list { list-style: none; margin: 0; padding: 0.35rem; max-height: 380px; overflow-y: auto; }
+.cc-bell-item { display: flex; gap: 0.7rem; width: 100%; text-align: left; border: 0; background: none; padding: 0.65rem; border-radius: 10px; }
+.cc-bell-item:hover { background: var(--cc-bg); }
+.cc-bell-item.is-unread { background: #eff6ff; }
+.cc-bell-item.is-unread strong::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--cc-primary); vertical-align: middle; }
+.cc-bell-icon { width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px; background: var(--cc-accent); color: var(--cc-primary); display: inline-flex; align-items: center; justify-content: center; }
+.cc-bell-text { display: flex; flex-direction: column; min-width: 0; font-size: 0.85rem; color: var(--cc-text); }
+.cc-bell-text strong { font-size: 0.88rem; color: var(--cc-secondary); }
+.cc-bell-text small { color: var(--cc-muted); font-size: 0.75rem; margin-top: 0.15rem; }
+@media (max-width: 575.98px) { .cc-bell-panel { position: fixed; left: 12px; right: 12px; top: calc(var(--cc-navbar-h) + 4px); width: auto; } }

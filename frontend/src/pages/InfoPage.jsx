@@ -4,6 +4,8 @@ import PageHeader from '../components/PageHeader';
 import FormField from '../components/FormField';
 import { useToast } from '../context/ToastContext';
 import { EMAIL_RE } from '../utils/validation';
+import { sendContactMessage } from '../services/siteService';
+import { getErrorMessage, getFieldErrors } from '../api/axios';
 
 const faqs = [
   { q: 'Who can use Campus Connect?', a: 'Any student with a valid college email and student ID can register, buy and sell.' },
@@ -81,10 +83,12 @@ function Help() {
 
 function Contact() {
   const toast = useToast();
-  const [values, setValues] = useState({ name: '', email: '', message: '' });
+  const [values, setValues] = useState({ name: '', email: '', subject: '', message: '' });
   const [errors, setErrors] = useState({});
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState('');
   const set = (k) => (e) => setValues((v) => ({ ...v, [k]: e.target.value }));
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     const errs = {};
     if (!values.name.trim()) errs.name = 'Name is required.';
@@ -92,8 +96,18 @@ function Contact() {
     if (values.message.trim().length < 10) errs.message = 'Message must be at least 10 characters.';
     setErrors(errs);
     if (Object.keys(errs).length) return;
-    toast("Message sent! We'll reply within 24 hours.");
-    setValues({ name: '', email: '', message: '' });
+    setSending(true);
+    try {
+      const { detail } = await sendContactMessage(values); // POST /api/contact/
+      setSent(detail);
+      toast('Message sent!');
+      setValues({ name: '', email: '', subject: '', message: '' });
+    } catch (err) {
+      setErrors(getFieldErrors(err));
+      toast(getErrorMessage(err, 'Could not send your message.'), 'danger');
+    } finally {
+      setSending(false);
+    }
   };
   return (
     <>
@@ -118,8 +132,12 @@ function Contact() {
                 <div className="col-md-6"><FormField id="ct-name" label="Your name" value={values.name} onChange={set('name')} error={errors.name} /></div>
                 <div className="col-md-6"><FormField id="ct-email" label="Email" type="email" value={values.email} onChange={set('email')} error={errors.email} /></div>
               </div>
+              <FormField id="ct-subject" label="Subject (optional)" value={values.subject} onChange={set('subject')} error={errors.subject} />
               <FormField id="ct-msg" as="textarea" rows={5} label="Message" value={values.message} onChange={set('message')} error={errors.message} />
-              <button type="submit" className="btn btn-primary">Send message</button>
+              {sent && <div className="alert alert-success py-2 small"><i className="bi bi-check-circle me-2" />{sent}</div>}
+              <button type="submit" className="btn btn-primary" disabled={sending}>
+                {sending ? <><span className="spinner-border spinner-border-sm me-2" />Sending…</> : 'Send message'}
+              </button>
             </form>
           </div>
         </div>

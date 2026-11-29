@@ -52,8 +52,11 @@ export default function ChatWindow({ conversation, product, onSend, onBack, send
           <small>{participant.online !== undefined && `${participant.online ? 'Online' : 'Offline'} · `}{participant.college}</small>
         </div>
         <div className="ms-auto d-flex gap-2">
-          <button type="button" className="cc-icon-btn" aria-label="Call (coming soon)" disabled><i className="bi bi-telephone" /></button>
-          <button type="button" className="cc-icon-btn" aria-label="More options"><i className="bi bi-three-dots-vertical" /></button>
+          {participant.id && (
+            <Link to={`/sellers/${participant.id}`} className="cc-icon-btn" aria-label={`View ${participant.name}'s profile`} title="View profile">
+              <i className="bi bi-person-lines-fill" />
+            </Link>
+          )}
         </div>
       </header>
 
@@ -95,7 +98,6 @@ export default function ChatWindow({ conversation, product, onSend, onBack, send
       </div>
 
       <form className="cc-chat-input" onSubmit={submit}>
-        <button type="button" className="cc-icon-btn" aria-label="Attach image (coming soon)"><i className="bi bi-paperclip" /></button>
         <input
           type="text"
           className="form-control"

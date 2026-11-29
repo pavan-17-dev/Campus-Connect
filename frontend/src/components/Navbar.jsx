@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import Logo from './Logo';
+import NotificationBell from './NotificationBell';
+import { USE_API } from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useWishlist } from '../context/WishlistContext';
 import './Navbar.css';
@@ -80,6 +82,8 @@ export default function Navbar() {
             </div>
           )}
 
+          {isAuthenticated && USE_API && <NotificationBell />}
+
           <Link to="/wishlist" className="cc-icon-btn" aria-label={`Wishlist, ${count} items`}>
             <i className="bi bi-heart" />
             {count > 0 && <span className="cc-icon-badge">{count}</span>}
@@ -93,7 +97,9 @@ export default function Navbar() {
               aria-expanded={menuOpen}
               onClick={() => (isAuthenticated ? setMenuOpen((v) => !v) : navigate('/login'))}
             >
-              {isAuthenticated ? <span className="avatar avatar-sm">{initials}</span> : <i className="bi bi-person-circle" />}
+              {isAuthenticated ? (
+                user.profilePicture ? <img src={user.profilePicture} alt="" className="avatar avatar-sm cc-avatar-img" /> : <span className="avatar avatar-sm">{initials}</span>
+              ) : <i className="bi bi-person-circle" />}
             </button>
             {menuOpen && isAuthenticated && (
               <div className="cc-dropdown" role="menu">
@@ -102,9 +108,11 @@ export default function Navbar() {
                   <small>{user.email}</small>
                 </div>
                 <Link to="/dashboard" className="cc-dropdown-item"><i className="bi bi-grid" />Dashboard</Link>
-                <Link to="/dashboard?tab=listings" className="cc-dropdown-item"><i className="bi bi-box-seam" />My Listings</Link>
+                <Link to="/my-products" className="cc-dropdown-item"><i className="bi bi-box-seam" />My Listings</Link>
+                <Link to="/orders" className="cc-dropdown-item"><i className="bi bi-bag-check" />My Orders</Link>
                 <Link to="/messages" className="cc-dropdown-item"><i className="bi bi-chat-dots" />Messages</Link>
-                <Link to="/admin" className="cc-dropdown-item"><i className="bi bi-shield-check" />Admin Panel</Link>
+                <Link to="/profile?tab=edit" className="cc-dropdown-item"><i className="bi bi-person-gear" />Edit Profile</Link>
+                {user.isAdmin && <Link to="/admin" className="cc-dropdown-item"><i className="bi bi-shield-check" />Admin Panel</Link>}
                 <button type="button" className="cc-dropdown-item text-danger" onClick={handleLogout}>
                   <i className="bi bi-box-arrow-right" />Logout
                 </button>

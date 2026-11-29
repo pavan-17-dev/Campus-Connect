@@ -10,6 +10,7 @@ router.register("admin/reports", views.AdminReportViewSet, basename="admin-repor
 
 urlpatterns = [
     path("categories/<slug:slug>/products/", views.CategoryProductsView.as_view(), name="category-products"),
+    path("sellers/<int:seller_id>/", views.SellerDetailView.as_view(), name="seller-detail"),
     path("sellers/<int:seller_id>/products/", views.SellerProductsView.as_view(), name="seller-products"),
     path("recommendations/", views.RecommendationsView.as_view(), name="recommendations"),
     path("wishlist/", views.WishlistView.as_view(), name="wishlist"),

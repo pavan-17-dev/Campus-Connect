@@ -55,8 +55,12 @@ export const normalizeUser = (u) =>
     college: u.college,
     studentId: u.student_id,
     bio: u.bio,
+    department: u.department,
+    yearOfStudy: u.year_of_study,
     role: u.role,
     isAdmin: u.is_admin,
+    isEmailVerified: u.is_email_verified,
+    emailVerificationRequired: u.email_verification_required,
     initials: u.initials,
     profilePicture: u.profile_picture,
     joined: u.joined,
@@ -111,4 +115,15 @@ export const normalizeConversation = (c) => ({
   // fetched when the conversation is opened.
   messages: c.last_message ? [normalizeMessage(c.last_message)] : [],
   lastMessageAt: c.last_message_at,
+});
+
+export const normalizeNotification = (n) => ({
+  id: n.id,
+  type: n.type,
+  title: n.title,
+  message: n.message,
+  link: n.link,
+  isRead: n.is_read,
+  createdAt: n.created_at,
+  updatedAt: n.updated_at,
 });

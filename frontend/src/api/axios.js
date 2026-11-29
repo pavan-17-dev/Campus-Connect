@@ -3,8 +3,9 @@ import axios from 'axios';
 // Base URL of the Django REST Framework API (e.g. https://campus-connect.onrender.com/api)
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
 
-// While the backend is under development the services fall back to sample data.
-export const USE_API = import.meta.env.VITE_USE_API === 'true';
+// The app uses the Django API. Set VITE_USE_API=false only for an offline demo
+// with the built-in sample data (no backend needed).
+export const USE_API = import.meta.env.VITE_USE_API !== 'false';
 
 const TOKEN_KEY = 'cc_access_token';
 const REFRESH_KEY = 'cc_refresh_token';

@@ -6,7 +6,9 @@ from django.utils.http import urlsafe_base64_decode
 from rest_framework import serializers
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import User
+from core.validators import validate_image_file
+
+from .models import StudentProfile, User, phone_validator, student_id_validator
 from .validators import validate_college_email
 
 
@@ -19,32 +21,80 @@ def check_password_strength(password, user, field):
 
 
 class UserSerializer(serializers.ModelSerializer):
-    """Private profile of the logged-in user."""
+    """Private profile of the logged-in user (account + student profile, flattened)."""
 
     is_admin = serializers.BooleanField(read_only=True)
     initials = serializers.CharField(read_only=True)
     joined = serializers.DateTimeField(source="date_joined", read_only=True)
+    college = serializers.CharField(source="profile.college", read_only=True)
+    student_id = serializers.CharField(source="profile.student_id", read_only=True)
+    department = serializers.CharField(source="profile.department", read_only=True)
+    year_of_study = serializers.IntegerField(source="profile.year_of_study", read_only=True, allow_null=True)
+    phone = serializers.CharField(source="profile.phone", read_only=True)
+    bio = serializers.CharField(source="profile.bio", read_only=True)
+    profile_picture = serializers.ImageField(source="profile.profile_picture", read_only=True)
 
     class Meta:
         model = User
         fields = [
-            "id", "full_name", "email", "username", "phone", "college", "student_id",
-            "profile_picture", "bio", "role", "is_admin", "is_email_verified", "initials", "joined",
+            "id", "full_name", "email", "username", "phone", "college", "student_id", "department",
+            "year_of_study", "profile_picture", "bio", "role", "is_admin", "is_email_verified", "initials", "joined",
         ]
-        read_only_fields = ["id", "email", "role", "is_admin", "is_email_verified", "joined"]
+        read_only_fields = ["id", "full_name", "email", "username", "role", "is_admin", "is_email_verified", "joined"]
 
 
-class ProfileUpdateSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = User
-        fields = ["full_name", "username", "phone", "college", "student_id", "profile_picture", "bio"]
-        extra_kwargs = {"username": {"required": False}}
+class ProfileUpdateSerializer(serializers.Serializer):
+    """PATCH /api/auth/profile/ – updates the account (name, username) and the student profile."""
+
+    full_name = serializers.CharField(max_length=150, required=False)
+    username = serializers.CharField(max_length=150, required=False)
+    college = serializers.CharField(max_length=200, required=False)
+    student_id = serializers.CharField(max_length=20, required=False, allow_blank=True, validators=[student_id_validator])
+    department = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    year_of_study = serializers.ChoiceField(choices=StudentProfile.Year.choices, required=False, allow_null=True)
+    phone = serializers.CharField(max_length=10, required=False, allow_blank=True, validators=[phone_validator])
+    bio = serializers.CharField(max_length=300, required=False, allow_blank=True)
+    profile_picture = serializers.ImageField(required=False, allow_null=True, validators=[validate_image_file])
+
+    USER_FIELDS = ("full_name", "username")
 
     def validate_full_name(self, value):
         value = value.strip()
         if len(value) < 3:
             raise serializers.ValidationError("Name must be at least 3 characters.")
         return value
+
+    def validate_college(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("College is required.")
+        return value
+
+    def validate_username(self, value):
+        value = value.strip()
+        if User.objects.filter(username__iexact=value).exclude(pk=self.instance.pk).exists():
+            raise serializers.ValidationError("This username is taken.")
+        return value
+
+    def validate_student_id(self, value):
+        value = value.strip().upper()
+        taken = StudentProfile.objects.filter(student_id__iexact=value).exclude(user=self.instance)
+        if value and taken.exists():
+            raise serializers.ValidationError("This student ID is already registered.")
+        return value
+
+    def update(self, user, validated_data):
+        profile = user.profile
+        for field, value in validated_data.items():
+            if field in self.USER_FIELDS:
+                setattr(user, field, value)
+            elif field == "profile_picture" and value is None:
+                profile.profile_picture.delete(save=False)  # remove the photo
+            else:
+                setattr(profile, field, value)
+        user.save()
+        profile.save()
+        return user
 
 
 class PublicUserSerializer(serializers.ModelSerializer):
@@ -53,6 +103,8 @@ class PublicUserSerializer(serializers.ModelSerializer):
     name = serializers.CharField(source="full_name")
     avatar = serializers.CharField(source="initials")
     joined = serializers.DateTimeField(source="date_joined")
+    college = serializers.CharField(source="profile.college")
+    profile_picture = serializers.ImageField(source="profile.profile_picture")
     listings = serializers.SerializerMethodField()
 
     class Meta:
@@ -64,13 +116,14 @@ class PublicUserSerializer(serializers.ModelSerializer):
         return annotated if annotated is not None else obj.products.count()
 
 
-class RegisterSerializer(serializers.ModelSerializer):
+class RegisterSerializer(serializers.Serializer):
+    full_name = serializers.CharField(max_length=150)
+    email = serializers.EmailField()
+    college = serializers.CharField(max_length=200)
+    student_id = serializers.CharField(max_length=20, required=False, allow_blank=True, validators=[student_id_validator])
+    phone = serializers.CharField(max_length=10, required=False, allow_blank=True, validators=[phone_validator])
     password = serializers.CharField(write_only=True, style={"input_type": "password"})
     confirm_password = serializers.CharField(write_only=True, required=False, style={"input_type": "password"})
-
-    class Meta:
-        model = User
-        fields = ["id", "full_name", "email", "college", "student_id", "phone", "password", "confirm_password"]
 
     def validate_email(self, value):
         value = value.strip().lower()
@@ -84,9 +137,15 @@ class RegisterSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Name must be at least 3 characters.")
         return value
 
+    def validate_college(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("College name is required.")
+        return value
+
     def validate_student_id(self, value):
         value = value.strip().upper()
-        if value and User.objects.filter(student_id__iexact=value).exists():
+        if value and StudentProfile.objects.filter(student_id__iexact=value).exists():
             raise serializers.ValidationError("This student ID is already registered.")
         return value
 
@@ -99,7 +158,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
-        return User.objects.create_user(**validated_data)
+        return User.objects.create_user(**validated_data)  # also fills in the StudentProfile
 
 
 def tokens_for(user):

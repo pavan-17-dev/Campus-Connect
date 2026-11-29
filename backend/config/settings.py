@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     "products",
     "orders",
     "messaging",
+    "notifications",
     "ai_features",
 ]
 

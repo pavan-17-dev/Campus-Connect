@@ -111,8 +111,8 @@ class ProfileView(generics.RetrieveUpdateAPIView):
 
     @extend_schema(request=ProfileUpdateSerializer, responses={200: UserSerializer})
     def update(self, request, *args, **kwargs):
-        partial = kwargs.pop("partial", request.method == "PATCH")
-        serializer = ProfileUpdateSerializer(request.user, data=request.data, partial=partial)
+        # JSON or multipart/form-data (to upload a profile picture). Always a partial update.
+        serializer = ProfileUpdateSerializer(request.user, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(UserSerializer(request.user, context={"request": request}).data)
@@ -187,13 +187,13 @@ class AdminUserListView(generics.ListAPIView):
     permission_classes = [IsAdminRole]
     serializer_class = AdminUserSerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
-    search_fields = ["full_name", "email", "college", "student_id"]
+    search_fields = ["full_name", "email", "profile__college", "profile__student_id"]
     ordering_fields = ["date_joined", "full_name"]
 
     def get_queryset(self):
         from django.db.models import Count
 
-        return User.objects.annotate(listing_count=Count("products"))
+        return User.objects.select_related("profile").annotate(listing_count=Count("products"))
 
 
 @extend_schema(tags=["admin"])
@@ -207,7 +207,7 @@ class AdminUserDetailView(generics.RetrieveUpdateAPIView):
     def get_queryset(self):
         from django.db.models import Count
 
-        return User.objects.annotate(listing_count=Count("products"))
+        return User.objects.select_related("profile").annotate(listing_count=Count("products"))
 
     def perform_update(self, serializer):
         if serializer.instance == self.request.user and self.request.data.get("is_active") in (False, "false"):

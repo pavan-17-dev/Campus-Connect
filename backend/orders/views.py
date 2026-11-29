@@ -27,7 +27,7 @@ class OrderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
         if getattr(self, "swagger_fake_view", False):  # schema generation
             return Order.objects.none()
         user = self.request.user
-        queryset = Order.objects.select_related("buyer", "seller", "product").prefetch_related("product__images")
+        queryset = Order.objects.select_related("buyer__profile", "seller__profile", "product").prefetch_related("product__images")
         role = self.request.query_params.get("role")
         if role == "buyer":
             return queryset.filter(buyer=user)

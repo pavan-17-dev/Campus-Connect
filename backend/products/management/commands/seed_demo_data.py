@@ -112,32 +112,25 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **options):
         password = options["password"]
-        users = []
-        for email, name, college, student_id in SELLERS:
-            user, created = User.objects.get_or_create(
-                email=email, defaults={"full_name": name, "college": college, "student_id": student_id, "is_email_verified": True}
+        def student(email, name, college, student_id, **extra):
+            existing = User.objects.filter(email=email).first()
+            if existing:
+                return existing
+            return User.objects.create_user(
+                email=email, password=password, full_name=name, college=college,
+                student_id=student_id, is_email_verified=True, **extra,
             )
-            if created:
-                user.set_password(password)
-                user.save()
-            users.append(user)
 
-        buyer, created = User.objects.get_or_create(
-            email="demo.student@bmsce.ac.in",
-            defaults={"full_name": "Demo Student", "college": "BMS College of Engineering", "student_id": "1BM25CS999", "is_email_verified": True},
+        users = [student(email, name, college, sid) for email, name, college, sid in SELLERS]
+        buyer = student(
+            "demo.student@bmsce.ac.in", "Demo Student", "BMS College of Engineering", "1BM25CS999",
+            department="Computer Science", year_of_study=1,
         )
-        if created:
-            buyer.set_password(password)
-            buyer.save()
-
-        if options["with_admin"]:
-            admin, created = User.objects.get_or_create(
-                email="admin@campusconnect.ac.in",
-                defaults={"full_name": "Campus Admin", "college": "Campus Connect", "role": User.Role.ADMIN, "is_staff": True, "is_superuser": True},
+        if options["with_admin"] and not User.objects.filter(email="admin@campusconnect.ac.in").exists():
+            User.objects.create_superuser(
+                email="admin@campusconnect.ac.in", password=password, full_name="Campus Admin",
+                college="Campus Connect", is_email_verified=True,
             )
-            if created:
-                admin.set_password(password)
-                admin.save()
 
         categories = {c.slug: c for c in Category.objects.all()}
         products = []

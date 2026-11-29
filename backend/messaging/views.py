@@ -26,7 +26,7 @@ def conversations_for(user):
     """Only conversations the user takes part in – the core privacy rule."""
     return (
         Conversation.objects.filter(Q(participant_one=user) | Q(participant_two=user))
-        .select_related("participant_one", "participant_two", "product")
+        .select_related("participant_one__profile", "participant_two__profile", "product")
         .prefetch_related(
             Prefetch("product__images", queryset=ProductImage.objects.order_by("uploaded_at")),
             Prefetch("messages", queryset=Message.objects.order_by("-created_at", "-id")[:1], to_attr="latest_messages"),

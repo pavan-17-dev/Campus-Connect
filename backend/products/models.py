@@ -49,7 +49,7 @@ class ProductQuerySet(models.QuerySet):
         return self.filter(status=Product.Status.AVAILABLE)
 
     def with_related(self):
-        return self.select_related("category", "seller").prefetch_related("images").annotate(
+        return self.select_related("category", "seller", "seller__profile").prefetch_related("images").annotate(
             seller_listing_count=models.Count("seller__products", distinct=True)
         )
 
@@ -89,6 +89,10 @@ class Product(models.Model):
     location = models.CharField(max_length=150, help_text="Pickup spot on campus, e.g. Main Library entrance")
     campus = models.CharField(max_length=200, blank=True, help_text="College / campus name (defaults to the seller's college)")
     is_featured = models.BooleanField(default=False, help_text="Shown in 'Featured Products' on the home page")
+    # Many-to-many: students who saved this listing to their wishlist (through WishlistItem).
+    wishlisted_by = models.ManyToManyField(
+        settings.AUTH_USER_MODEL, through="WishlistItem", related_name="wishlist", blank=True
+    )
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -135,6 +139,22 @@ class ProductImage(models.Model):
         super().delete(*args, **kwargs)
         if name:
             storage.delete(name)
+
+
+class WishlistItem(models.Model):
+    """Join table for the User ↔ Product many-to-many "wishlist" relationship."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="wishlist_items")
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="wishlist_items")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["user", "product"], name="unique_wishlist_item")]
+        indexes = [models.Index(fields=["user", "-created_at"])]
+
+    def __str__(self):
+        return f"{self.user} ♥ {self.product}"
 
 
 class ProductReport(models.Model):

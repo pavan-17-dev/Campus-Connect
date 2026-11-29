@@ -52,6 +52,8 @@ Both run commands first apply any new database migrations automatically, explain
 > **Demo login:** after `seed_demo_data`, log in as `demo.student@bmsce.ac.in` / `CampusDemo@2026` (admin: `admin@campusconnect.ac.in`).
 > No `.env` file is needed in `frontend/` for local use: the app calls `/api` on the same address, and Vite forwards it to Django. For an offline demo with built-in sample data and no backend, create `frontend/.env.local` with `VITE_USE_API=false`.
 
+**Product photos show a grey bag icon instead of the photo?** Older copies of `backend/.env.example` had an empty `MEDIA_ROOT=` line, which saved photos in the wrong folder. Pull the latest code, then in `backend/` run `python manage.py repair_media` once. It moves the photos into `backend/media/` and regenerates any missing demo images. Make sure `backend/.env` has `DEBUG=True` locally.
+
 You can still run the two servers separately: `python manage.py runserver` in `backend/` and `npm run dev` in `frontend/`.
 
 ## Pages
@@ -91,7 +93,7 @@ You can still run the two servers separately: `python manage.py runserver` in `b
 ## Tests
 
 ```bash
-npm test             # 128 backend tests (PostgreSQL) + 26 frontend unit tests
+npm test             # 133 backend tests (PostgreSQL) + 26 frontend unit tests
 ```
 ```bash
 npm run test:e2e     # 16 browser tests (keep `npm run dev` running in another terminal; see docs/TESTING.md)

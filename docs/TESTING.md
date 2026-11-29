@@ -2,7 +2,7 @@
 
 | Suite | Tool | Tests | Needs |
 |---|---|---|---|
-| Backend | Django test runner (on PostgreSQL) | 128 | PostgreSQL + `backend/.env` |
+| Backend | Django test runner (on PostgreSQL) | 133 | PostgreSQL + `backend/.env` |
 | Frontend unit | Vitest + React Testing Library | 26 | Nothing (uses sample data) |
 | End-to-end | Playwright (Chromium) | 16 | Backend and frontend running, demo data loaded |
 
@@ -12,7 +12,7 @@
 ```bash
 cd backend
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
-python manage.py test              # all 128 tests
+python manage.py test              # all 133 tests
 ```
 Useful variations:
 ```bash

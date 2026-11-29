@@ -16,5 +16,8 @@ export const handleImageError = (label) => (event) => {
   const el = event.currentTarget;
   if (el.dataset.fallback) return;
   el.dataset.fallback = '1';
+  // Tells you *which* photo failed (open DevTools → Console). For uploaded photos,
+  // run `python manage.py repair_media` in backend/ if they were saved in the wrong folder.
+  console.warn(`[Campus Connect] Image failed to load, showing a placeholder instead: ${el.src}`);
   el.src = placeholderImage(label);
 };

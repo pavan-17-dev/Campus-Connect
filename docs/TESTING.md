@@ -1,0 +1,105 @@
+# Testing Campus Connect
+
+| Suite | Tool | Tests | Needs |
+|---|---|---|---|
+| Backend | Django test runner (on PostgreSQL) | 126 | PostgreSQL + `backend/.env` |
+| Frontend unit | Vitest + React Testing Library | 26 | Nothing (uses sample data) |
+| End-to-end | Playwright (Chromium) | 16 | Backend and frontend running, demo data loaded |
+
+## 1. Backend tests
+```bash
+cd backend
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+python manage.py test              # all 126 tests
+```
+Useful variations:
+```bash
+python manage.py test orders                          # one app
+python manage.py test core.tests.test_workflow -v 2   # the 10-step workflow
+python manage.py test core.tests.test_database -v 2   # database tests
+```
+Tests create a temporary database `test_campus_connect`, so the database user needs the `CREATEDB` permission:
+```sql
+ALTER USER campus CREATEDB;
+```
+Gemini is mocked in tests, so no API key is needed and nothing is billed.
+
+| File | Covers |
+|---|---|
+| `accounts/tests/test_auth.py` | Registration, college-email rule, login, rate limit, logout/blacklist, refresh, profile, change/reset password, admin user management |
+| `accounts/tests/test_verification.py` | Verification email, valid/forged links, resend, verified-only selling/buying/messaging |
+| `products/tests/test_products.py` | Create with images, image validation, permissions, delete rules, availability, reports, search/filter/sort, categories, sellers, featured/related/recommendations |
+| `products/tests/test_wishlist.py` | Add/list/remove, privacy, validation |
+| `orders/tests/test_orders.py` | Place/accept/reject/cancel/complete, permissions, history, **concurrent orders on PostgreSQL** |
+| `messaging/tests/test_messaging.py` | Conversations, sending, privacy (404 for others), sender spoofing, validation, polling |
+| `notifications/tests/test_notifications.py` | Who gets notified for each event, message collapsing, API privacy |
+| `ai_features/tests/test_ai.py` | Validation, error translation (429/503/504/502), key never leaked, rate limit, assistant grounding |
+| `core/tests/test_database.py` | Connection, CRUD, relationships, delete rules, constraints, validation, transaction rollback |
+| `core/tests/test_workflow.py` | Register → sell → search → view → message → order → accept → complete → histories |
+| `core/tests/test_core.py`, `test_public.py` | Health check, docs, error format, admin stats, reports, public stats, contact form |
+
+## 2. Frontend unit tests
+```bash
+cd frontend
+npm install
+npm test            # runs once
+npm run test:watch  # re-runs when files change
+```
+
+| File | Covers |
+|---|---|
+| `src/utils/validation.test.js` | Login/register/product validation, password strength |
+| `src/utils/format.test.js` | ₹ formatting with Indian digit grouping, discounts, "x minutes ago" |
+| `src/api/normalize.test.js` | API → component data conversion, placeholder images |
+| `src/api/axios.test.js` | Reading `{detail, errors}` error responses |
+| `src/components/LoginForm.test.jsx` | Validation messages, show/hide password, links |
+| `src/components/ProductCard.test.jsx` | Price, category, seller, sold badge, wishlist toggle |
+| `src/components/FilterSidebar.test.jsx` | Category, condition, price and availability filters, reset |
+
+## 3. End-to-end browser tests
+These click through the real app in Chromium against the real API and database.
+
+**One-time setup:**
+```bash
+cd frontend
+npx playwright install chromium
+```
+
+**Each run** needs three terminals.
+
+Terminal 1, the backend with demo data:
+```bash
+cd backend
+source .venv/bin/activate
+python manage.py seed_demo_data --with-admin
+python manage.py runserver
+```
+Terminal 2, the frontend:
+```bash
+cd frontend
+npm run dev
+```
+Terminal 3, the tests:
+```bash
+cd frontend
+npm run test:e2e
+```
+
+> **Rate limit:** the suite logs in many times in a row. With the default limit (10 logins per minute) some tests get "Too many attempts". For local test runs, add this to `backend/.env` and restart `runserver`:
+> ```env
+> THROTTLE_AUTH=300/min
+> ```
+> Never use this value in production.
+
+| File | Covers |
+|---|---|
+| `e2e/workflow.spec.js` | The 10-step workflow from the project brief, all through the UI |
+| `e2e/features.spec.js` | Home stats, wishlist saved on the server, editing a listing and its availability, seller profile, contact form, profile edit and wrong current password, invalid email links, route aliases, Admin link only for admins, no sideways scrolling at phone width on 10 pages |
+
+Each run creates new users and listings with unique names, so tests can be repeated. Run `seed_demo_data` again, or reset the database, if you want a clean demo afterwards.
+
+## 4. Manual checks before a demo
+- `python manage.py check --deploy` with production settings (only the HSTS-preload note should remain)
+- `python manage.py makemigrations --check --dry-run` reports "No changes detected"
+- `npm run build` succeeds
+- The checklist in [DEPLOYMENT.md](DEPLOYMENT.md#step-5-post-deployment-checklist) on the deployed URLs

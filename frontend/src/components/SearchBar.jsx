@@ -31,6 +31,7 @@ export default function SearchBar({ initialValue = '', onSearch, size = 'md', wi
     <form className={`cc-search cc-search-${size}`} onSubmit={submit} role="search">
       <i className="bi bi-search cc-search-icon" aria-hidden="true" />
       <input
+        name="search"
         type="search"
         className="cc-search-input"
         placeholder={placeholder || 'Search books, calculators, laptops…'}
@@ -42,7 +43,7 @@ export default function SearchBar({ initialValue = '', onSearch, size = 'md', wi
         aria-label="Search products"
       />
       {withCategory && (
-        <select className="cc-search-select" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
+        <select name="category" className="cc-search-select" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
           <option value="">All categories</option>
           {categories.map((c) => (
             <option key={c.slug} value={c.slug}>{c.name}</option>

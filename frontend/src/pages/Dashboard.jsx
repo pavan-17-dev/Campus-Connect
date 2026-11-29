@@ -376,7 +376,7 @@ function EditProfile({ onDone }) {
           <div>
             <label className="btn btn-sm btn-soft mb-1">
               <i className="bi bi-camera me-1" />Change photo
-              <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={pickPhoto} />
+              <input type="file" name="profile_picture" accept="image/jpeg,image/png,image/webp" hidden onChange={pickPhoto} />
             </label>
             {(photo.preview && !photo.remove) && USE_API && (
               <button type="button" className="btn btn-sm btn-link text-danger" onClick={() => setPhoto({ file: null, preview: '', remove: true })}>Remove</button>

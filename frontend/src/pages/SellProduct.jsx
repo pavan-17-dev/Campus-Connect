@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import PageHeader from '../components/PageHeader';
 import ProductForm from '../components/ProductForm';
+import VerifyEmailBanner from '../components/VerifyEmailBanner';
 import { createProduct } from '../services/productService';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -50,6 +51,7 @@ export default function SellProduct() {
           </div>
         ) : (
           <>
+            <VerifyEmailBanner />
             {error && <div className="alert alert-danger"><i className="bi bi-exclamation-triangle me-2" />{error}</div>}
             <ProductForm onSubmit={handleSubmit} submitting={submitting} serverErrors={fieldErrors} defaultLocation="" />
           </>

@@ -4,6 +4,8 @@ from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from accounts.permissions import IsVerifiedStudent
+
 from . import services
 from .models import Order
 from .serializers import OrderCreateSerializer, OrderSerializer
@@ -23,11 +25,17 @@ class OrderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
     ordering_fields = ["created_at", "total_price"]
     search_fields = ["product_title"]
 
+    def get_permissions(self):
+        permissions_list = super().get_permissions()
+        if self.action == "create":
+            permissions_list.append(IsVerifiedStudent())  # buying needs a verified college email
+        return permissions_list
+
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):  # schema generation
             return Order.objects.none()
         user = self.request.user
-        queryset = Order.objects.select_related("buyer", "seller", "product").prefetch_related("product__images")
+        queryset = Order.objects.select_related("buyer__profile", "seller__profile", "product").prefetch_related("product__images")
         role = self.request.query_params.get("role")
         if role == "buyer":
             return queryset.filter(buyer=user)

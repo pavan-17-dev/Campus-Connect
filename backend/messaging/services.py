@@ -55,10 +55,16 @@ def send_message(conversation, sender, content):
             content=clean_content(content),
         )
         Conversation.objects.filter(pk=conversation.pk).update(last_message_at=message.created_at)
+        from notifications.services import message_event  # local import avoids an app import cycle
+
+        message_event(message)
     return message
 
 
 def mark_read(conversation, user):
+    from notifications.services import mark_conversation_notifications_read
+
+    mark_conversation_notifications_read(user, conversation)
     return Message.objects.filter(conversation=conversation, receiver=user, is_read=False).update(
         is_read=True, read_at=timezone.now()
     )

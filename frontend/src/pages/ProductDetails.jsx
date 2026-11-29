@@ -194,7 +194,8 @@ export default function ProductDetails() {
                 {isOwner ? (
                   <div className="d-grid gap-2 mt-4">
                     <div className="alert alert-info mb-0 small"><i className="bi bi-info-circle me-2" />This is your listing.</div>
-                    <button type="button" className="btn btn-outline-primary" onClick={() => navigate('/dashboard?tab=listings')}>Manage my listings</button>
+                    <button type="button" className="btn btn-primary" onClick={() => navigate(`/product/${product.id}/edit`)}><i className="bi bi-pencil me-2" />Edit listing</button>
+                    <button type="button" className="btn btn-outline-primary" onClick={() => navigate('/my-products')}>Manage my listings</button>
                   </div>
                 ) : (
                   <div className="d-grid gap-2 mt-4">
@@ -223,9 +224,11 @@ export default function ProductDetails() {
               <div className="cc-card cc-card-pad mt-3">
                 <h2 className="h6 text-muted-cc text-uppercase small fw-bold mb-3">Seller information</h2>
                 <div className="d-flex align-items-center gap-3">
-                  <span className="avatar avatar-lg">{product.seller.avatar}</span>
+                  {product.seller.profilePicture
+                    ? <img src={product.seller.profilePicture} alt="" className="avatar avatar-lg cc-avatar-img" />
+                    : <span className="avatar avatar-lg">{product.seller.avatar}</span>}
                   <div>
-                    <strong className="d-block">{product.seller.name} <i className="bi bi-patch-check-fill text-primary-cc" title="Verified student" /></strong>
+                    <Link to={`/sellers/${product.seller.id}`} className="fw-bold d-block text-dark">{product.seller.name} <i className="bi bi-patch-check-fill text-primary-cc" title="Student account" /></Link>
                     <span className="small text-muted-cc d-block">{product.seller.college}</span>
                     <span className="small">
                       {product.seller.rating && <><i className="bi bi-star-fill text-warning me-1" />{product.seller.rating} · </>}

@@ -45,3 +45,15 @@ services:
         sync: false        # same Vercel URL, used in password-reset emails
       - key: ALLOWED_HOSTS
         value: localhost   # Render adds its own hostname automatically
+      # Email verification: keep False until SMTP below is configured.
+      - key: REQUIRE_EMAIL_VERIFICATION
+        value: "False"
+      # Optional SMTP for verification / password-reset emails (see docs/DEPLOYMENT.md)
+      - key: EMAIL_BACKEND
+        value: django.core.mail.backends.console.EmailBackend
+      - key: EMAIL_HOST
+        sync: false
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
+        sync: false

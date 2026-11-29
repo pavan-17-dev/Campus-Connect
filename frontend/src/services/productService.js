@@ -186,3 +186,81 @@ export const getCategoryCounts = async () => {
   }
   return allSample().reduce((acc, p) => ({ ...acc, [p.category]: (acc[p.category] || 0) + 1 }), {});
 };
+
+// --------------------------------------------------------------------------- //
+// Managing your own listings
+// --------------------------------------------------------------------------- //
+const CONDITION_CODE = { New: 'new', 'Like New': 'like_new', Good: 'good', Used: 'used' };
+
+/** PATCH /api/products/<id>/ – edit text fields and append new photos. */
+export const updateProduct = async (id, values) => {
+  if (!USE_API) {
+    await delay(500);
+    return { ...values, id };
+  }
+  const form = new FormData();
+  form.append('title', values.name);
+  form.append('description', values.description);
+  form.append('category', values.category);
+  form.append('price', values.price);
+  form.append('condition', CONDITION_CODE[values.condition] || values.condition);
+  form.append('location', values.location);
+  (values.images || []).forEach((file) => form.append('uploaded_images', file));
+  const { data } = await api.patch(`/products/${id}/`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+  return normalizeProduct(data);
+};
+
+/** DELETE /api/products/<id>/images/<imageId>/ */
+export const deleteProductImage = async (productId, imageId) => {
+  if (USE_API) await api.delete(`/products/${productId}/images/${imageId}/`);
+};
+
+/** DELETE /api/products/<id>/ */
+export const deleteProduct = async (id) => {
+  if (!USE_API) {
+    await delay(300);
+    try {
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(readLocal().filter((p) => p.id !== id)));
+    } catch {
+      /* ignore */
+    }
+    return;
+  }
+  await api.delete(`/products/${id}/`);
+};
+
+/** PATCH /api/products/<id>/status/ – available | reserved | sold */
+export const updateProductStatus = async (id, status) => {
+  if (!USE_API) {
+    await delay(250);
+    return { status, available: status === 'available' };
+  }
+  return normalizeProduct((await api.patch(`/products/${id}/status/`, { status })).data);
+};
+
+// --------------------------------------------------------------------------- //
+// Sellers
+// --------------------------------------------------------------------------- //
+export const getSeller = async (id) => {
+  if (USE_API) {
+    const { data } = await api.get(`/sellers/${id}/`);
+    return { id: data.id, name: data.name, avatar: data.avatar, college: data.college, joined: data.joined, listings: data.listings, profilePicture: data.profile_picture };
+  }
+  await delay(250);
+  const product = allSample().find((p) => String(p.seller.id) === String(id));
+  if (!product) throw new Error('Seller not found');
+  return product.seller;
+};
+
+export const getSellerProducts = async (id) => {
+  if (USE_API) return unpage((await api.get(`/sellers/${id}/products/`, { params: { page_size: 100 } })).data).map(normalizeProduct);
+  await delay(250);
+  return allSample().filter((p) => String(p.seller.id) === String(id));
+};
+
+// --------------------------------------------------------------------------- //
+// Wishlist (stored on the server for logged-in users)
+// --------------------------------------------------------------------------- //
+export const getWishlist = async () => (await api.get('/wishlist/')).data.map(normalizeProduct);
+export const addToWishlist = async (productId) => api.post('/wishlist/', { product: productId });
+export const removeFromWishlist = async (productId) => api.delete(`/wishlist/${productId}/`);

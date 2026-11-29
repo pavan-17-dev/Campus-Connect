@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from accounts.permissions import IsVerifiedStudent
 from products.models import Product, ProductImage
 
 from . import services
@@ -26,7 +27,7 @@ def conversations_for(user):
     """Only conversations the user takes part in – the core privacy rule."""
     return (
         Conversation.objects.filter(Q(participant_one=user) | Q(participant_two=user))
-        .select_related("participant_one", "participant_two", "product")
+        .select_related("participant_one__profile", "participant_two__profile", "product")
         .prefetch_related(
             Prefetch("product__images", queryset=ProductImage.objects.order_by("uploaded_at")),
             Prefetch("messages", queryset=Message.objects.order_by("-created_at", "-id")[:1], to_attr="latest_messages"),
@@ -51,6 +52,14 @@ def _resolve_target(user, data):
 
 
 class SendThrottleMixin:
+    """POSTs (sending messages) are rate-limited and need a verified college email."""
+
+    def get_permissions(self):
+        permissions_list = super().get_permissions()
+        if self.request.method == "POST":
+            permissions_list.append(IsVerifiedStudent())
+        return permissions_list
+
     def get_throttles(self):
         if self.request.method == "POST":
             self.throttle_scope = "messages"

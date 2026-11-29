@@ -36,3 +36,4 @@
 
 .cc-ai-btn { background: linear-gradient(135deg, #2563eb, #7c3aed); color: #fff; border: 0; border-radius: 999px; padding: 0.3rem 0.85rem; }
 .cc-ai-btn:hover, .cc-ai-btn:disabled { color: #fff; opacity: 0.9; }
+.cc-preview-new { background: var(--cc-success); }

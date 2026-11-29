@@ -36,7 +36,25 @@ export function AuthProvider({ children }) {
     return loggedIn;
   }, []);
 
-  const register = useCallback((values) => authService.register(values), []);
+  const register = useCallback(async (values) => {
+    const result = await authService.register(values);
+    if (result.loggedIn) {
+      authService.saveUser(result.user);
+      setUser(result.user);
+    }
+    return result;
+  }, []);
+
+  /** Replace the cached user, e.g. after verifying the email. */
+  const refreshUser = useCallback((fresh) => {
+    if (!fresh) return;
+    setUser((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, ...fresh };
+      authService.saveUser(next);
+      return next;
+    });
+  }, []);
 
   const updateProfile = useCallback(async (changes) => {
     const saved = await authService.updateProfile(changes);
@@ -53,8 +71,8 @@ export function AuthProvider({ children }) {
   }, [clearSession]);
 
   const value = useMemo(
-    () => ({ user, isAuthenticated: !!user, login, register, logout, updateProfile }),
-    [user, login, register, logout, updateProfile]
+    () => ({ user, isAuthenticated: !!user, login, register, logout, updateProfile, refreshUser }),
+    [user, login, register, logout, updateProfile, refreshUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.utils.html import format_html
 
-from .models import Category, Product, ProductImage, ProductReport
+from .models import Category, Product, ProductImage, ProductReport, WishlistItem
 
 
 @admin.register(Category)
@@ -63,3 +63,10 @@ class ProductReportAdmin(admin.ModelAdmin):
     list_editable = ["is_resolved"]
     search_fields = ["product__title", "reporter__email", "details"]
     autocomplete_fields = ["product", "reporter"]
+
+
+@admin.register(WishlistItem)
+class WishlistItemAdmin(admin.ModelAdmin):
+    list_display = ["user", "product", "created_at"]
+    search_fields = ["user__email", "product__title"]
+    autocomplete_fields = ["user", "product"]

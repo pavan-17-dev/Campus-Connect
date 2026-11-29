@@ -3,23 +3,28 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import ProductGrid from '../components/ProductGrid';
 import EmptyState from '../components/EmptyState';
 import FormField from '../components/FormField';
+import VerifyEmailBanner from '../components/VerifyEmailBanner';
+import ListingManager from '../components/ListingManager';
+import NotificationList from '../components/NotificationList';
+import ChangePasswordForm from '../components/ChangePasswordForm';
 import { useAuth } from '../context/AuthContext';
 import { useWishlist } from '../context/WishlistContext';
 import { useToast } from '../context/ToastContext';
 import { getMyListings } from '../services/productService';
 import { getConversations } from '../services/chatService';
 import { getMyOrders, getSellerOrders, updateOrder } from '../services/orderService';
-import { getErrorMessage, getFieldErrors } from '../api/axios';
+import { USE_API, getErrorMessage, getFieldErrors } from '../api/axios';
 import { formatDate, formatPrice, timeAgo } from '../utils/format';
 import { handleImageError } from '../utils/image';
 import './Dashboard.css';
 
 const tabs = [
-  { key: 'overview', label: 'Profile', icon: 'bi-person' },
+  { key: 'overview', label: 'Overview', icon: 'bi-person' },
   { key: 'listings', label: 'My Listings', icon: 'bi-box-seam' },
   { key: 'orders', label: 'My Orders', icon: 'bi-bag-check' },
   { key: 'wishlist', label: 'Wishlist', icon: 'bi-heart' },
   { key: 'messages', label: 'Messages', icon: 'bi-chat-dots' },
+  ...(USE_API ? [{ key: 'notifications', label: 'Notifications', icon: 'bi-bell' }] : []),
   { key: 'edit', label: 'Edit Profile', icon: 'bi-pencil-square' },
 ];
 
@@ -60,12 +65,21 @@ export default function Dashboard() {
   const initials = user.fullName.split(' ').map((s) => s[0]).join('').slice(0, 2).toUpperCase();
   const unread = convos.reduce((n, c) => n + c.unread, 0);
 
-  const stats = [
-    { label: 'Active listings', value: listings.filter((l) => l.available).length, icon: 'bi-box-seam', tone: 'primary', tab: 'listings' },
-    { label: 'Orders', value: purchases.length + sales.filter((o) => o.status === 'pending').length, icon: 'bi-bag-check', tone: 'success', tab: 'orders' },
+  const active_ = (o) => ['pending', 'accepted'].includes(o.status);
+  // Buyer dashboard and seller dashboard summaries
+  const buyerStats = [
+    { label: 'Active purchases', value: purchases.filter(active_).length, icon: 'bi-bag', tone: 'success', tab: 'orders' },
+    { label: 'Completed purchases', value: purchases.filter((o) => o.status === 'completed').length, icon: 'bi-bag-check', tone: 'info', tab: 'orders' },
     { label: 'Wishlist', value: wishlist.length, icon: 'bi-heart', tone: 'danger', tab: 'wishlist' },
     { label: 'Unread messages', value: unread, icon: 'bi-chat-dots', tone: 'warning', tab: 'messages' },
   ];
+  const sellerStats = [
+    { label: 'Active listings', value: listings.filter((l) => l.available).length, icon: 'bi-box-seam', tone: 'primary', tab: 'listings' },
+    { label: 'Requests to review', value: sales.filter((o) => o.status === 'pending').length, icon: 'bi-inbox', tone: 'warning', tab: 'orders' },
+    { label: 'Items reserved', value: sales.filter((o) => o.status === 'accepted').length, icon: 'bi-hourglass-split', tone: 'info', tab: 'orders' },
+    { label: 'Items sold', value: sales.filter((o) => o.status === 'completed').length, icon: 'bi-cash-coin', tone: 'success', tab: 'orders' },
+  ];
+  const yearLabel = { 1: '1st year', 2: '2nd year', 3: '3rd year', 4: '4th year', 5: '5th year', 6: 'Postgraduate' };
 
   return (
     <div className="container py-4 py-lg-5">
@@ -73,7 +87,7 @@ export default function Dashboard() {
         <div className="col-lg-3">
           <aside className="cc-dash-side">
             <div className="cc-dash-user">
-              <span className="avatar avatar-lg">{initials}</span>
+              {user.profilePicture ? <img src={user.profilePicture} alt="" className="avatar avatar-lg cc-avatar-img" /> : <span className="avatar avatar-lg">{initials}</span>}
               <div className="min-w-0">
                 <strong>{user.fullName}</strong>
                 <small>{user.college}</small>
@@ -96,6 +110,7 @@ export default function Dashboard() {
 
         <div className="col-lg-9">
           {loadError && <div className="alert alert-danger"><i className="bi bi-exclamation-triangle me-2" />{loadError}</div>}
+          <VerifyEmailBanner />
           {active === 'overview' && (
             <>
               <div className="cc-dash-welcome">
@@ -105,17 +120,22 @@ export default function Dashboard() {
                 </div>
                 <Link to="/sell" className="btn btn-light text-primary-cc"><i className="bi bi-plus-lg me-1" />New listing</Link>
               </div>
-              <div className="row g-3 mb-4">
-                {stats.map((s) => (
-                  <div key={s.label} className="col-6 col-xl-3">
-                    <button type="button" className="cc-stat" onClick={() => go(s.tab)}>
-                      <span className={`cc-stat-icon text-${s.tone} bg-${s.tone}-subtle`}><i className={`bi ${s.icon}`} /></span>
-                      <strong>{loading ? '–' : s.value}</strong>
-                      <small>{s.label}</small>
-                    </button>
+              {[['Buyer dashboard', buyerStats], ['Seller dashboard', sellerStats]].map(([title, group]) => (
+                <section key={title} className="mb-4">
+                  <h2 className="h6 text-uppercase text-muted-cc fw-bold small mb-2">{title}</h2>
+                  <div className="row g-3">
+                    {group.map((s) => (
+                      <div key={s.label} className="col-6 col-xl-3">
+                        <button type="button" className="cc-stat" onClick={() => go(s.tab)}>
+                          <span className={`cc-stat-icon text-${s.tone} bg-${s.tone}-subtle`}><i className={`bi ${s.icon}`} /></span>
+                          <strong>{loading ? '–' : s.value}</strong>
+                          <small>{s.label}</small>
+                        </button>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                </section>
+              ))}
               <div className="cc-card cc-card-pad">
                 <div className="d-flex justify-content-between align-items-center mb-3">
                   <h2 className="h5 m-0">Profile information</h2>
@@ -125,9 +145,16 @@ export default function Dashboard() {
                   <div><dt>Full name</dt><dd>{user.fullName}</dd></div>
                   <div><dt>Student email</dt><dd>{user.email}</dd></div>
                   <div><dt>College</dt><dd>{user.college}</dd></div>
-                  <div><dt>Student ID</dt><dd>{user.studentId}</dd></div>
+                  <div><dt>Student ID</dt><dd>{user.studentId || <span className="text-muted-cc">Not added</span>}</dd></div>
+                  <div><dt>Department</dt><dd>{user.department || <span className="text-muted-cc">Not added</span>}</dd></div>
+                  <div><dt>Year</dt><dd>{yearLabel[user.yearOfStudy] || <span className="text-muted-cc">Not added</span>}</dd></div>
                   <div><dt>Phone</dt><dd>{user.phone || <span className="text-muted-cc">Not added</span>}</dd></div>
-                  <div><dt>Account status</dt><dd><span className="badge text-bg-success"><i className="bi bi-patch-check me-1" />Verified student</span></dd></div>
+                  <div><dt>Account status</dt><dd>
+                    {user.isEmailVerified || !USE_API
+                      ? <span className="badge text-bg-success"><i className="bi bi-patch-check me-1" />Verified student</span>
+                      : <span className="badge text-bg-warning"><i className="bi bi-envelope-exclamation me-1" />Email not verified</span>}
+                  </dd></div>
+                  {user.bio && <div className="cc-profile-wide"><dt>Bio</dt><dd>{user.bio}</dd></div>}
                 </dl>
               </div>
             </>
@@ -135,14 +162,7 @@ export default function Dashboard() {
 
           {active === 'listings' && (
             <Panel title="My Listings" action={<Link to="/sell" className="btn btn-primary btn-sm"><i className="bi bi-plus-lg me-1" />Add listing</Link>}>
-              <ProductGrid
-                products={listings}
-                loading={loading}
-                columns={3}
-                emptyTitle="You haven't listed anything yet"
-                emptyMessage="Sell books, gadgets or hostel gear you no longer need."
-                emptyAction={<Link to="/sell" className="btn btn-primary">Sell your first item</Link>}
-              />
+              <ListingManager listings={listings} setListings={setListings} loading={loading} />
             </Panel>
           )}
 
@@ -202,6 +222,12 @@ export default function Dashboard() {
                   })}
                 </div>
               )}
+            </Panel>
+          )}
+
+          {active === 'notifications' && (
+            <Panel title="Notifications">
+              <NotificationList />
             </Panel>
           )}
 
@@ -293,7 +319,27 @@ function Panel({ title, action, children }) {
 function EditProfile({ onDone }) {
   const { user, updateProfile } = useAuth();
   const toast = useToast();
-  const [values, setValues] = useState({ fullName: user.fullName, college: user.college, studentId: user.studentId, phone: user.phone || '', bio: user.bio || '' });
+  const [values, setValues] = useState({
+    fullName: user.fullName,
+    college: user.college || '',
+    studentId: user.studentId || '',
+    department: user.department || '',
+    yearOfStudy: user.yearOfStudy || '',
+    phone: user.phone || '',
+    bio: user.bio || '',
+  });
+  const [photo, setPhoto] = useState({ file: null, preview: user.profilePicture || '', remove: false });
+
+  const pickPhoto = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
+      setErrors((er) => ({ ...er, photo: 'Choose a JPG, PNG or WEBP image up to 5 MB.' }));
+      return;
+    }
+    setErrors((er) => ({ ...er, photo: undefined }));
+    setPhoto({ file, preview: URL.createObjectURL(file), remove: false });
+  };
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
 
@@ -309,11 +355,11 @@ function EditProfile({ onDone }) {
     if (Object.keys(errs).length) return;
     setSaving(true);
     try {
-      await updateProfile(values); // PATCH /api/auth/profile/
+      await updateProfile({ ...values, profilePictureFile: photo.file, removeProfilePicture: photo.remove }); // PATCH /api/auth/profile/
       toast('Profile updated');
       onDone();
     } catch (err) {
-      setErrors(getFieldErrors(err, { full_name: 'fullName', student_id: 'studentId' }));
+      setErrors(getFieldErrors(err, { full_name: 'fullName', student_id: 'studentId', year_of_study: 'yearOfStudy', profile_picture: 'photo' }));
       toast(getErrorMessage(err, 'Could not update your profile.'), 'danger');
     } finally {
       setSaving(false);
@@ -323,11 +369,38 @@ function EditProfile({ onDone }) {
   return (
     <Panel title="Edit Profile">
       <form className="cc-card cc-card-pad" onSubmit={submit} noValidate>
+        <div className="d-flex align-items-center gap-3 mb-4">
+          {photo.preview && !photo.remove
+            ? <img src={photo.preview} alt="Profile" className="avatar avatar-lg cc-avatar-img" />
+            : <span className="avatar avatar-lg">{user.fullName.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()}</span>}
+          <div>
+            <label className="btn btn-sm btn-soft mb-1">
+              <i className="bi bi-camera me-1" />Change photo
+              <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={pickPhoto} />
+            </label>
+            {(photo.preview && !photo.remove) && USE_API && (
+              <button type="button" className="btn btn-sm btn-link text-danger" onClick={() => setPhoto({ file: null, preview: '', remove: true })}>Remove</button>
+            )}
+            {errors.photo && <div className="text-danger small">{errors.photo}</div>}
+          </div>
+        </div>
         <div className="row g-3">
           <div className="col-md-6"><FormField id="ep-name" label="Full Name" value={values.fullName} onChange={set('fullName')} error={errors.fullName} /></div>
           <div className="col-md-6"><FormField id="ep-email" label="Student Email" value={user.email} disabled hint="Email can't be changed." /></div>
           <div className="col-md-6"><FormField id="ep-college" label="College" value={values.college} onChange={set('college')} error={errors.college} /></div>
           <div className="col-md-6"><FormField id="ep-sid" label="Student ID" value={values.studentId || ''} onChange={set('studentId')} error={errors.studentId} /></div>
+          <div className="col-md-6"><FormField id="ep-dept" label="Department (optional)" placeholder="Computer Science" value={values.department} onChange={set('department')} error={errors.department} /></div>
+          <div className="col-md-6">
+            <FormField id="ep-year" as="select" label="Year of study (optional)" value={values.yearOfStudy} onChange={set('yearOfStudy')} error={errors.yearOfStudy}>
+              <option value="">Not specified</option>
+              <option value="1">1st year</option>
+              <option value="2">2nd year</option>
+              <option value="3">3rd year</option>
+              <option value="4">4th year</option>
+              <option value="5">5th year</option>
+              <option value="6">Postgraduate</option>
+            </FormField>
+          </div>
           <div className="col-md-6"><FormField id="ep-phone" label="Phone (optional)" type="tel" placeholder="98XXXXXXXX" value={values.phone} onChange={set('phone')} error={errors.phone} /></div>
           <div className="col-12"><FormField id="ep-bio" as="textarea" rows={3} label="Bio" placeholder="2nd year CSE · Loves books & badminton" value={values.bio} onChange={set('bio')} /></div>
         </div>
@@ -336,6 +409,7 @@ function EditProfile({ onDone }) {
           <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</button>
         </div>
       </form>
+      {USE_API && <ChangePasswordForm />}
     </Panel>
   );
 }

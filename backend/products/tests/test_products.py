@@ -256,6 +256,15 @@ class ProductListingTests(ProductTestBase):
         self.assertEqual(self.client.get(reverse("category-products", args=["nope"])).status_code, 404)
         self.assertCountEqual(self.titles(reverse("seller-products", args=[self.seller.id])), ["Data Structures Using C", "Casio Scientific Calculator"])
 
+    def test_public_seller_profile(self):
+        res = self.client.get(reverse("seller-detail", args=[self.seller.id]))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data["listings"], 2)
+        self.assertNotIn("email", res.data)
+        self.other.is_active = False
+        self.other.save()
+        self.assertEqual(self.client.get(reverse("seller-detail", args=[self.other.id])).status_code, 404)
+
     def test_categories_list_with_counts(self):
         res = self.client.get(reverse("category-list"))
         self.assertEqual(res.status_code, 200)

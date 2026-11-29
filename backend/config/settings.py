@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     "products",
     "orders",
     "messaging",
+    "notifications",
     "ai_features",
 ]
 
@@ -136,6 +137,10 @@ AUTH_PASSWORD_VALIDATORS = [
 REQUIRE_COLLEGE_EMAIL = env_bool("REQUIRE_COLLEGE_EMAIL", True)
 COLLEGE_EMAIL_SUFFIXES = env_list("COLLEGE_EMAIL_SUFFIXES", ".ac.in,.edu,.edu.in")
 ALLOWED_EMAIL_DOMAINS = env_list("ALLOWED_EMAIL_DOMAINS", "")
+# When True, students must click the link emailed at registration before they can
+# list items, place orders or send messages (browsing always works). Needs a real
+# email backend (SMTP) in production so students actually receive the link.
+REQUIRE_EMAIL_VERIFICATION = env_bool("REQUIRE_EMAIL_VERIFICATION", False)
 
 # --------------------------------------------------------------------------- #
 # Django REST Framework & JWT
@@ -169,6 +174,7 @@ REST_FRAMEWORK = {
         "ai": os.getenv("THROTTLE_AI", "10/min"),
         "ai_daily": os.getenv("THROTTLE_AI_DAILY", "100/day"),
         "messages": os.getenv("THROTTLE_MESSAGES", "30/min"),
+        "contact": os.getenv("THROTTLE_CONTACT", "5/hour"),
     },
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
 }

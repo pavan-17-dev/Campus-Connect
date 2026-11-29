@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { getPublicStats } from '../services/siteService';
 import SearchBar from './SearchBar';
 import { handleImageError } from '../utils/image';
 import './HeroSection.css';
@@ -6,7 +8,15 @@ import './HeroSection.css';
 const popular = ['Calculator', 'Laptop', 'Lab coat', 'Drawing kit', 'Cycle'];
 const HERO_IMG = 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1000&q=75';
 
+// 2847 → "2.8K+", 15 → "15"
+const compact = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K+` : String(n));
+
 export default function HeroSection() {
+  const [stats, setStats] = useState(null);
+  useEffect(() => {
+    getPublicStats().then(setStats).catch(() => {});
+  }, []);
+
   return (
     <section className="cc-hero">
       <div className="container">
@@ -37,11 +47,13 @@ export default function HeroSection() {
               </Link>
             </div>
 
-            <div className="cc-hero-stats">
-              <div><strong>2.8K+</strong><span>Students</span></div>
-              <div><strong>1.2K+</strong><span>Listings</span></div>
-              <div><strong>15+</strong><span>Campuses</span></div>
-            </div>
+            {stats && (
+              <div className="cc-hero-stats" aria-label="Campus Connect in numbers">
+                <div><strong>{compact(stats.students)}</strong><span>Students</span></div>
+                <div><strong>{compact(stats.listings)}</strong><span>Listings</span></div>
+                <div><strong>{compact(stats.campuses)}</strong><span>Campus{stats.campuses === 1 ? '' : 'es'}</span></div>
+              </div>
+            )}
           </div>
 
           <div className="col-lg-6">

@@ -10,9 +10,11 @@ It powers the React frontend in [`../frontend`](../frontend).
 
 | Area | What it does |
 |---|---|
-| **Accounts** | Custom `User` model (email login, student / administrator roles), registration with configurable college-email check, JWT login / logout (token blacklist) / refresh, profile view & update, change password, password reset by email |
+| **Accounts** | Custom `User` (email login, student / administrator roles) + one-to-one `StudentProfile`; registration with configurable college-email check; email verification links (optionally required to sell, buy and message); JWT login / logout (token blacklist) / refresh; profile with photo; change password; password reset by email |
 | **Products** | Categories (managed in Django admin), listings with multiple images, conditions (New, Like New, Good, Used), statuses (Available, Reserved, Sold), search, filters, sorting, pagination, "my products", featured, related, per-seller and per-category lists, recommendations, report a listing |
 | **Orders** | Request-to-buy flow for campus pickup (no payment gateway): pending → accepted → completed, or rejected / cancelled. Transactions + row locks prevent double-selling |
+| **Wishlist** | Many-to-many `User` ↔ `Product` through `WishlistItem`, synced across devices |
+| **Notifications** | Stored notifications for new/accepted/rejected/cancelled/completed orders and new messages, with unread counts |
 | **Messaging** | Private buyer–seller conversations (optionally about a product), unread counts, mark as read, polling with `?after=` (ready for WebSockets) |
 | **AI (Google Gemini)** | Product description generator for the Sell form (the student reviews before publishing) and the floating AI shopping assistant. Key stays on the server, with timeouts, rate limits and friendly errors |
 | **Admin** | Django admin for every model (search, filters, inline images/messages) plus admin-only API endpoints for the React admin dashboard |
@@ -48,7 +50,7 @@ backend/
 ├── core/                       # shared: pagination, error format, image validation,
 │   ├── views.py                #   health check, admin stats
 │   └── testing.py              # test helpers
-├── accounts/                   # User model, auth & profile APIs, admin user management
+├── accounts/                   # User + StudentProfile, auth, verification & profile APIs, admin user management
 ├── products/                   # Category, Product, ProductImage, ProductReport
 │   ├── filters.py              # ?category= ?min_price= ?condition= …
 │   ├── permissions.py          # only the seller edits; seller or admin deletes
@@ -56,6 +58,7 @@ backend/
 │   └── management/commands/seed_demo_data.py
 ├── orders/                     # Order model + services.py (transactional state changes)
 ├── messaging/                  # Conversation, Message + services.py
+├── notifications/              # Notification model, services.py (created on order/message events), API
 └── ai_features/                # gemini.py (SDK wrapper), prompts, throttles, endpoints
 ```
 
@@ -147,8 +150,9 @@ Then run `npm run dev` in `frontend/`.
 | `REQUIRE_COLLEGE_EMAIL` | `True` | Only academic emails can register |
 | `COLLEGE_EMAIL_SUFFIXES` | `.ac.in,.edu,.edu.in` | Accepted email domain endings |
 | `ALLOWED_EMAIL_DOMAINS` | – | Exact allow-list (e.g. `bmsce.ac.in`); overrides suffixes |
+| `REQUIRE_EMAIL_VERIFICATION` | `False` | `True` = only verified students can sell, buy, message and use the AI writer (needs SMTP in production) |
 | `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | `30` / `7` | Token lifetimes |
-| `THROTTLE_AUTH` / `THROTTLE_AI` / `THROTTLE_AI_DAILY` / `THROTTLE_MESSAGES` | `10/min` / `10/min` / `100/day` / `30/min` | Rate limits |
+| `THROTTLE_AUTH` / `THROTTLE_AI` / `THROTTLE_AI_DAILY` / `THROTTLE_MESSAGES` / `THROTTLE_CONTACT` | `10/min` / `10/min` / `100/day` / `30/min` / `5/hour` | Rate limits |
 | `MEDIA_ROOT` | `backend/media` | Where uploaded images are stored |
 | `SERVE_MEDIA` | same as `DEBUG` | Let Django serve uploaded images |
 | `MAX_IMAGE_SIZE_MB` / `MAX_IMAGES_PER_PRODUCT` | `5` / `5` | Upload limits |
@@ -175,7 +179,9 @@ Base URL: `/api`. JSON uses snake_case. Send the access token as `Authorization:
 | POST | `/auth/login/` | 🔓 | `{email, password}` → `{user, access, refresh}` |
 | POST | `/auth/logout/` | 🔐 | `{refresh}`: blacklists the refresh token |
 | POST | `/auth/token/refresh/` | 🔓 | `{refresh}` → `{access, refresh}` (refresh tokens rotate) |
-| GET / PATCH | `/auth/profile/` | 🔐 | Own profile. Editable: `full_name, username, phone, college, student_id, profile_picture, bio` |
+| GET / PATCH | `/auth/profile/` | 🔐 | Own profile (account + student profile). Editable (JSON or multipart): `full_name, username, college, student_id, department, year_of_study, phone, bio, profile_picture` (send empty to remove) |
+| POST | `/auth/verify-email/` | 🔓 | `{uid, token}` from the emailed link → marks the email verified |
+| POST | `/auth/verify-email/resend/` | 🔐 | Email a new verification link |
 | POST | `/auth/change-password/` | 🔐 | `{current_password, new_password}` |
 | POST | `/auth/password-reset/` | 🔓 | `{email}`: emails a reset link (same answer whether or not the email exists) |
 | POST | `/auth/password-reset/confirm/` | 🔓 | `{uid, token, new_password}` |
@@ -200,6 +206,7 @@ Base URL: `/api`. JSON uses snake_case. Send the access token as `Authorization:
 | DELETE | `/products/<id>/images/<image_id>/` | 🔐 seller | Remove an image |
 | PATCH | `/products/<id>/status/` | 🔐 seller | `{status: available | reserved | sold}` |
 | POST | `/products/<id>/report/` | 🔐 | `{reason: sold | misleading | price | prohibited | spam | other, details?}` |
+| GET | `/sellers/<user_id>/` | 🔓 | Public seller card (name, college, member since, listing count) |
 | GET | `/sellers/<user_id>/products/` | 🔓 | A seller's listings |
 | GET | `/recommendations/` | 🔓 | `?categories=books,electronics&limit=4` (+ the user's order/chat history when logged in) |
 | GET / PATCH | `/admin/reports/`, `/admin/reports/<id>/` | 🛡️ | Review reports, `{is_resolved: true}` |
@@ -229,6 +236,13 @@ curl -X POST http://localhost:8000/api/products/ \
 }
 ```
 
+### Wishlist `/api/wishlist/`
+| Method | Endpoint | | Description |
+|---|---|---|---|
+| GET | `/wishlist/` | 🔐 | My saved listings, newest first |
+| POST | `/wishlist/` | 🔐 | `{product}`: save (201, or 200 if already saved) |
+| DELETE | `/wishlist/<product_id>/` | 🔐 | Remove |
+
 ### Orders `/api/orders/`
 | Method | Endpoint | | Description |
 |---|---|---|---|
@@ -257,6 +271,17 @@ Each listing is a single item, so `quantity` is always 1 and `total_price` equal
 
 The sender is always the logged-in user (never read from the request body). Non-participants get `404`.
 
+### Notifications `/api/notifications/`
+| Method | Endpoint | | Description |
+|---|---|---|---|
+| GET | `/notifications/` | 🔐 | My notifications (`?unread=true`), newest first |
+| GET | `/notifications/unread-count/` | 🔐 | `{unread}` for the bell badge |
+| POST | `/notifications/<id>/read/` | 🔐 | Mark one as read |
+| POST | `/notifications/read-all/` | 🔐 | Mark all as read |
+| DELETE | `/notifications/<id>/` | 🔐 | Delete one |
+
+Created automatically: new order request (→ seller), accepted / declined / completed (→ buyer), cancelled (→ seller), and new message (→ receiver; unread messages in one chat collapse into one notification).
+
 ### AI `/api/ai/`
 | Method | Endpoint | | Description |
 |---|---|---|---|
@@ -269,6 +294,8 @@ Inputs are validated before reaching Gemini (length limits, no links or prompt-i
 | Method | Endpoint | | Description |
 |---|---|---|---|
 | GET | `/health/` | 🔓 | `{"status": "ok", "database": "ok"}`: Render health check |
+| GET | `/stats/` | 🔓 | `{students, listings, available_listings, campuses, categories}` for the home page |
+| POST | `/contact/` | 🔓 | `{name, email, subject?, message}`: Contact Us form (stored, visible in Django admin) |
 | GET | `/docs/`, `/redoc/`, `/schema/` | 🔓 | Interactive docs and OpenAPI schema |
 
 ---
@@ -277,6 +304,7 @@ Inputs are validated before reaching Gemini (length limits, no links or prompt-i
 - Passwords are hashed by Django (PBKDF2) and checked by Django's password validators.
 - JWT access tokens (30 min) and rotating refresh tokens (7 days) with blacklisting on logout.
 - Role-based (`IsAdminRole`) and object-level permissions (only the seller edits a listing; only the buyer/seller see an order; only participants see a conversation).
+- Optional email verification: with `REQUIRE_EMAIL_VERIFICATION=True`, unverified students can browse but not sell, buy or message.
 - Public seller data never includes email, phone or student ID.
 - Image uploads are size-limited and verified with Pillow (only real JPEG/PNG/WEBP files).
 - Rate limits on login/registration/password reset, messaging and AI endpoints.
@@ -288,11 +316,13 @@ Inputs are validated before reaching Gemini (length limits, no links or prompt-i
 ```bash
 cd backend
 source .venv/bin/activate
-python manage.py test                     # all tests
+python manage.py test                     # all 126 tests
 python manage.py test orders              # one app
-python manage.py test orders.tests.test_orders.ConcurrentOrderTests -v 2
+python manage.py test core.tests.test_workflow -v 2   # the 10-step marketplace workflow
 ```
-The 87 tests cover registration, login/logout/refresh, profile and password changes, product create/list/update/delete permissions, image validation, search, filters and sorting, the full order lifecycle, concurrent orders (PostgreSQL row locking), messaging privacy, admin permissions, AI validation and error handling (Gemini is mocked, so no API key is needed), and the error format. They run against PostgreSQL using `DATABASE_URL` (the user needs `CREATEDB`).
+The 126 tests cover authentication and verification, profiles, products and images, search and filters, the order lifecycle and **concurrent orders** (PostgreSQL row locking), messaging privacy, notifications, the wishlist, the AI endpoints (Gemini is mocked, so no key is needed), database constraints and transactions, and the full register-to-completed-order workflow. They run against PostgreSQL using `DATABASE_URL` (the user needs `CREATEDB`).
+
+Frontend unit tests and Playwright browser tests: see [docs/TESTING.md](../docs/TESTING.md).
 
 ---
 
@@ -329,7 +359,13 @@ VITE_USE_API=true
 ```
 Redeploy. Make sure the Vercel URL is listed in the backend's `CORS_ALLOWED_ORIGINS`.
 
+## More documentation
+- [docs/DATABASE.md](../docs/DATABASE.md): ER diagram, every table and column, constraints, transactions, migrations, backup/restore
+- [docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md): step-by-step Render + Vercel deployment and checklist
+- [docs/TESTING.md](../docs/TESTING.md): running all test suites
+- [docs/PROJECT_REPORT.md](../docs/PROJECT_REPORT.md): the academic project report
+
 ## Roadmap ideas
-- Real-time chat with Django Channels (the messaging service layer is already separate from the views)
-- Server-side wishlist (currently stored in the browser)
-- Email verification links for new accounts (the `is_email_verified` flag is already on the user model)
+- Real-time chat and notifications with Django Channels (the messaging and notification services are already separate from the views)
+- Online payments (UPI) with confirmation at pickup
+- Seller ratings and reviews

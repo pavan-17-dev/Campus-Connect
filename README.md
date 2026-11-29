@@ -31,40 +31,67 @@ npm run dev                     # http://localhost:5173
 ```
 
 > **Demo login:** after `seed_demo_data`, log in as `demo.student@bmsce.ac.in` with password `CampusDemo@2026`.
-> To run the frontend without the backend, set `VITE_USE_API=false`; it then uses built-in sample data.
+> The app uses the Django API by default. To run the frontend alone for an offline demo, set `VITE_USE_API=false` to use the built-in sample data.
 
 ## Pages
 
 | Route | Page |
 |---|---|
-| `/` | Home: hero and search, categories, featured products, how it works, AI "Recommended for You", CTA |
-| `/marketplace` | Search, category, price, availability and condition filters, sorting, load-more (filters are kept in the URL) |
-| `/categories` | All categories with item counts |
-| `/product/:id` | Image gallery, details, seller info, wishlist, Contact Seller, related products |
-| `/login`, `/register`, `/forgot-password` | Auth with validation, show/hide password, remember me, password strength |
-| `/sell` 🔒 | Listing form with drag-and-drop image upload and preview, live listing preview |
-| `/dashboard` 🔒 | Profile, My Listings, My Orders, Wishlist, Messages, Edit Profile, Logout |
-| `/wishlist` | Saved products |
-| `/messages` 🔒 | Conversation list and chat window (timestamps, quick replies) |
-| `/admin` 🔒 | Stats, listings chart, category breakdown, activity feed, user/product/report management |
-| `/about`, `/contact`, `/help`, `/privacy`, `/terms` | Info pages |
+| `/` | Home: hero with live statistics, search, categories, featured products, how it works, "Recommended for You", CTA |
+| `/marketplace`, `/search` | Search, category, price, availability and condition filters, sorting, server-side "load more" (filters are kept in the URL) |
+| `/categories`, `/categories/:slug` | All categories with item counts / one category |
+| `/product/:id` | Image gallery, details, seller link, Request to Buy, Contact Seller, wishlist, report, related products |
+| `/product/:id/edit` 🔒 | Edit your listing, add or remove photos |
+| `/sellers/:id` | Public seller profile and their listings |
+| `/login`, `/register` | Auth with validation, show/hide password, remember me, password strength |
+| `/forgot-password`, `/reset-password` | Request and use a password-reset link |
+| `/verify-email` | Opens the verification link from the welcome email |
+| `/sell` 🔒 | Listing form with photo upload and preview, plus "Write with AI" |
+| `/dashboard`, `/profile` 🔒 | Buyer and seller summaries, profile, My Listings, My Orders, Wishlist, Messages, Notifications, Edit Profile (photo, change password) |
+| `/my-products`, `/orders`, `/notifications` 🔒 | Shortcuts to those dashboard tabs |
+| `/wishlist` | Saved products (stored on the server when logged in) |
+| `/messages` 🔒 | Conversation list and chat window |
+| `/admin` 🔒 admin | Live stats, listings chart, category breakdown, activity feed, user/listing/report management |
+| `/about`, `/contact`, `/help`, `/privacy`, `/terms` | Info pages; the contact form saves to the backend |
 
-🔒 = redirects to login and returns afterwards.
+🔒 = redirects to login and returns afterwards. The navbar has a **notification bell** for order updates and new messages, and a floating **AI Assistant** in the bottom-right corner.
 
-A floating **Campus Connect AI Assistant** (bottom-right) helps students find products, browse categories and get answers to marketplace questions.
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [backend/README.md](backend/README.md) | Backend setup, configuration, every API endpoint |
+| [docs/DATABASE.md](docs/DATABASE.md) | ER diagram, tables and columns, constraints, transactions, migrations, sample rows, backup/restore |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Deploying to Render and Vercel, post-deployment checklist, troubleshooting |
+| [docs/TESTING.md](docs/TESTING.md) | Running the backend, frontend unit and browser tests |
+| [docs/PROJECT_REPORT.md](docs/PROJECT_REPORT.md) | Academic report: requirements, architecture, DFD/UML diagrams, test cases, screenshots |
+| [docs/CHECKLIST.md](docs/CHECKLIST.md) | Status of every requirement |
+
+## Tests
+
+```bash
+cd backend && python manage.py test      # 126 backend tests (PostgreSQL)
+```
+```bash
+cd frontend && npm test                  # 26 frontend unit tests
+```
+```bash
+cd frontend && npm run test:e2e          # 16 browser tests (needs both servers running, see docs/TESTING.md)
+```
 
 ## Project structure
 
 ```
 render.yaml               # Render Blueprint (database + API service)
+docs/                     # database docs, deployment, testing, project report, screenshots
 backend/                  # Django project – see backend/README.md
 ├── config/               # settings, urls, wsgi/asgi
-├── accounts/ products/ orders/ messaging/ ai_features/ core/
+├── accounts/ products/ orders/ messaging/ notifications/ ai_features/ core/
 └── requirements.txt, .env.example, build.sh
 
 frontend/src
 ├── api/                  # axios.js (JWT, token refresh, errors) · normalize.js (API → component shapes)
-├── services/             # product, auth, order, chat, ai, admin services (API ↔ sample-data switch)
+├── services/             # product, auth, order, chat, notification, ai, admin, site services
 ├── context/              # AuthContext, WishlistContext, ToastContext
 ├── components/           # Navbar, Footer, HeroSection, CategoryCard, ProductCard, SearchBar, FilterSidebar,
 │                         # ProductGrid, WishlistButton, LoginForm, RegisterForm, ProductForm, ChatWindow,
@@ -79,12 +106,12 @@ frontend/src
 
 - `frontend/src/api/axios.js`: Axios instance that adds the JWT, refreshes expired tokens and reads the backend's `{detail, errors}` error format.
 - `frontend/src/api/normalize.js`: converts the API's snake_case JSON into the camelCase objects the components use.
-- `frontend/src/services/*`: one service per feature (products, auth, orders, chat, AI, admin). Each switches between the API and sample data using `VITE_USE_API`.
+- `frontend/src/services/*`: one service per feature (products, auth, orders, chat, notifications, AI, admin, site). They call the API; only when `VITE_USE_API=false` do they fall back to built-in sample data.
 
 The Gemini API key lives only in the backend (`GEMINI_API_KEY`). Never put it in a `VITE_*` variable, because those are bundled into public JavaScript.
 
 ## Deployment
 
-- **Backend → Render:** use the included [`render.yaml`](render.yaml) Blueprint (PostgreSQL + web service + persistent disk for images). Step-by-step instructions are in [backend/README.md](backend/README.md#deploying-to-render).
-- **Frontend → Vercel:** set the root directory to `frontend` and the framework to Vite. Add `VITE_API_BASE_URL=https://<your-render-service>.onrender.com/api` and `VITE_USE_API=true`. `vercel.json` adds the SPA rewrite so deep links work.
+- **Backend → Render:** use the included [`render.yaml`](render.yaml) Blueprint (PostgreSQL + web service + persistent disk for images). Step-by-step instructions: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+- **Frontend → Vercel:** set the root directory to `frontend` and the framework to Vite. Add `VITE_API_BASE_URL=https://<your-render-service>.onrender.com/api`. `vercel.json` adds the SPA rewrite so deep links work.
 - Add the Vercel URL to the backend's `CORS_ALLOWED_ORIGINS`.

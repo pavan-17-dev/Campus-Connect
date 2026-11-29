@@ -117,8 +117,9 @@ class LoginLogoutTests(APITestBase):
 
     def test_login_is_rate_limited(self):
         with mock.patch.dict(SimpleRateThrottle.THROTTLE_RATES, {"auth": "3/min"}):
-            codes = [self.client.post(LOGIN, {"email": self.user.email, "password": "bad-pass-1"}).status_code for _ in range(4)]
-        self.assertEqual(codes[-1], 429)
+            responses = [self.client.post(LOGIN, {"email": self.user.email, "password": "bad-pass-1"}) for _ in range(4)]
+        self.assertEqual(responses[-1].status_code, 429)
+        self.assertRegex(responses[-1].data["detail"], r"Too many attempts\. Please wait \d+ seconds")
 
 
 class ProfileTests(APITestBase):

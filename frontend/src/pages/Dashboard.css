@@ -27,3 +27,4 @@
 a.cc-order:hover { background: var(--cc-bg); }
 @media (max-width: 991.98px) { .cc-dash-side { position: static; } .cc-dash-nav { flex-direction: row; overflow-x: auto; } .cc-dash-nav button { white-space: nowrap; width: auto; } .cc-dash-nav .cc-dash-logout { margin: 0; border: 0; padding-top: 0.65rem; } }
 @media (max-width: 575.98px) { .cc-profile-grid { grid-template-columns: 1fr; } }
+.cc-profile-wide { grid-column: 1 / -1; }

@@ -9,6 +9,7 @@ from rest_framework import permissions, serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.permissions import IsVerifiedStudent
 from products.models import Category, Product
 from products.serializers import ProductSerializer
 
@@ -27,7 +28,7 @@ class GenerateDescriptionView(APIView):
     edits the text in the Sell form and publishes it themselves.
     """
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, IsVerifiedStudent]
     throttle_classes = [AIBurstThrottle, AIDailyThrottle]
 
     def post(self, request):

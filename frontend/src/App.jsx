@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import AIAssistant from './components/AIAssistant';
@@ -23,6 +23,16 @@ const Admin = lazy(() => import('./pages/Admin'));
 const About = lazy(() => import('./pages/About'));
 const InfoPage = lazy(() => import('./pages/InfoPage'));
 const NotFound = lazy(() => import('./pages/NotFound'));
+const EditProduct = lazy(() => import('./pages/EditProduct'));
+const SellerProfile = lazy(() => import('./pages/SellerProfile'));
+const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+
+// /categories/books → the marketplace filtered to that category
+function CategoryRedirect() {
+  const { slug } = useParams();
+  return <Navigate to={`/marketplace?category=${slug}`} replace />;
+}
 
 export default function App() {
   const { pathname } = useLocation();
@@ -39,8 +49,14 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/marketplace" element={<Marketplace />} />
+            <Route path="/search" element={<Marketplace />} />
             <Route path="/categories" element={<Categories />} />
+            <Route path="/categories/:slug" element={<CategoryRedirect />} />
             <Route path="/product/:id" element={<ProductDetails />} />
+            <Route path="/product/:id/edit" element={<ProtectedRoute message="Log in to edit your listing."><EditProduct /></ProtectedRoute>} />
+            <Route path="/sellers/:id" element={<SellerProfile />} />
+            <Route path="/verify-email" element={<VerifyEmail />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -52,6 +68,10 @@ export default function App() {
             <Route path="/terms" element={<InfoPage type="terms" />} />
             <Route path="/sell" element={<ProtectedRoute message="Log in to list an item for sale."><SellProduct /></ProtectedRoute>} />
             <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+            <Route path="/profile" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+            <Route path="/my-products" element={<Navigate to="/dashboard?tab=listings" replace />} />
+            <Route path="/orders" element={<Navigate to="/dashboard?tab=orders" replace />} />
+            <Route path="/notifications" element={<Navigate to="/dashboard?tab=notifications" replace />} />
             <Route path="/messages" element={<ProtectedRoute message="Log in to view your messages."><Messages /></ProtectedRoute>} />
             {/* In production this route should also require user.isAdmin (enforced by DRF permissions). */}
             <Route path="/admin" element={<ProtectedRoute message="Log in with an admin account."><Admin /></ProtectedRoute>} />

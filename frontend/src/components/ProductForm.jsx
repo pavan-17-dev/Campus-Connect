@@ -22,8 +22,22 @@ const conditionHelp = {
  * `onSubmit(values)` receives the raw File objects (for multipart upload to DRF)
  * plus data-URL previews (used by the sample-data mode).
  */
-export default function ProductForm({ onSubmit, submitting = false, defaultLocation = '', serverErrors = {} }) {
-  const [values, setValues] = useState({ ...initial, location: defaultLocation });
+/**
+ * Used by the Sell page (new listing) and the Edit page.
+ * Edit mode: pass `initialValues` and `existingImages` ([{id, image}]); removing an
+ * existing photo calls `onRemoveExisting(id)`. New photos are sent with the form.
+ */
+export default function ProductForm({
+  onSubmit,
+  submitting = false,
+  defaultLocation = '',
+  serverErrors = {},
+  initialValues = null,
+  existingImages = [],
+  onRemoveExisting,
+  submitLabel = 'Submit Listing',
+}) {
+  const [values, setValues] = useState({ ...initial, location: defaultLocation, ...(initialValues || {}), images: [] });
   const [previews, setPreviews] = useState([]);
   const [errors, setErrors] = useState({});
   const [dragging, setDragging] = useState(false);
@@ -70,7 +84,7 @@ export default function ProductForm({ onSubmit, submitting = false, defaultLocat
 
   const addFiles = (fileList) => {
     const files = Array.from(fileList);
-    const room = MAX_IMAGES - values.images.length;
+    const room = MAX_IMAGES - existingImages.length - values.images.length;
     const problems = [];
     const accepted = [];
     files.forEach((f) => {
@@ -101,7 +115,7 @@ export default function ProductForm({ onSubmit, submitting = false, defaultLocat
 
   const submit = async (e) => {
     e.preventDefault();
-    const errs = validateProduct(values);
+    const errs = validateProduct(values, existingImages.length);
     setErrors(errs);
     if (Object.keys(errs).length) {
       const first = Object.keys(errs)[0];
@@ -185,12 +199,20 @@ export default function ProductForm({ onSubmit, submitting = false, defaultLocat
             <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
           </div>
           {errors.images && <div className="text-danger small mt-2">{errors.images}</div>}
-          {previews.length > 0 && (
+          {(existingImages.length > 0 || previews.length > 0) && (
             <div className="cc-preview-grid">
+              {existingImages.map((img, i) => (
+                <div key={`existing-${img.id}`} className="cc-preview">
+                  <img src={img.image} alt={`Photo ${i + 1}`} />
+                  {i === 0 && <span className="cc-preview-cover">Cover</span>}
+                  <button type="button" onClick={() => onRemoveExisting?.(img.id)} aria-label={`Remove photo ${i + 1}`}><i className="bi bi-x-lg" /></button>
+                </div>
+              ))}
               {previews.map((p, i) => (
                 <div key={p.objectUrl} className="cc-preview">
-                  <img src={p.objectUrl} alt={`Preview ${i + 1}`} />
-                  {i === 0 && <span className="cc-preview-cover">Cover</span>}
+                  <img src={p.objectUrl} alt={`New photo ${i + 1}`} />
+                  {i === 0 && !existingImages.length && <span className="cc-preview-cover">Cover</span>}
+                  {existingImages.length > 0 && <span className="cc-preview-cover cc-preview-new">New</span>}
                   <button type="button" onClick={() => removeImage(i)} aria-label={`Remove ${p.name}`}><i className="bi bi-x-lg" /></button>
                 </div>
               ))}
@@ -209,7 +231,7 @@ export default function ProductForm({ onSubmit, submitting = false, defaultLocat
           <div className="cc-card cc-card-pad mb-3">
             <h3 className="h6 mb-3">Listing preview</h3>
             <div className="cc-mini-preview">
-              {previews[0] ? <img src={previews[0].objectUrl} alt="" /> : <div className="cc-mini-placeholder"><i className="bi bi-image" /></div>}
+              {existingImages[0] ? <img src={existingImages[0].image} alt="" /> : previews[0] ? <img src={previews[0].objectUrl} alt="" /> : <div className="cc-mini-placeholder"><i className="bi bi-image" /></div>}
               <div>
                 <strong>{values.name || 'Your product name'}</strong>
                 <span>{values.price ? formatPrice(values.price) : '₹ —'}</span>
@@ -217,7 +239,7 @@ export default function ProductForm({ onSubmit, submitting = false, defaultLocat
               </div>
             </div>
             <button type="submit" className="btn btn-primary btn-lg w-100 mt-3" disabled={submitting}>
-              {submitting ? <><span className="spinner-border spinner-border-sm me-2" />Publishing…</> : <><i className="bi bi-check2-circle me-2" />Submit Listing</>}
+              {submitting ? <><span className="spinner-border spinner-border-sm me-2" />Saving…</> : <><i className="bi bi-check2-circle me-2" />{submitLabel}</>}
             </button>
           </div>
           <div className="cc-card cc-card-pad cc-tips">

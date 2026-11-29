@@ -4,7 +4,7 @@ from django.urls import include, path, re_path
 from django.views.static import serve
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 
-from core.views import AdminStatsView, health_check
+from core.views import AdminStatsView, ContactView, health_check, public_stats
 
 admin.site.site_header = "Campus Connect Administration"
 admin.site.site_title = "Campus Connect Admin"
@@ -17,6 +17,9 @@ api_patterns = [
     path("orders/", include("orders.urls")),
     path("messages/", include("messaging.urls")),
     path("ai/", include("ai_features.urls")),
+    path("notifications/", include("notifications.urls")),
+    path("stats/", public_stats, name="public-stats"),
+    path("contact/", ContactView.as_view(), name="contact"),
     path("health/", health_check, name="health-check"),
     # API documentation
     path("schema/", SpectacularAPIView.as_view(), name="schema"),

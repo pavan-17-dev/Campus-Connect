@@ -137,3 +137,34 @@ class ContactView(APIView):
             {"detail": "Thanks! Your message has been sent. We usually reply within 24 hours."},
             status=drf_status.HTTP_201_CREATED,
         )
+
+
+# --------------------------------------------------------------------------- #
+# Single-server mode: hand every non-API page to the React app
+# --------------------------------------------------------------------------- #
+from django.conf import settings as django_settings  # noqa: E402
+from django.http import HttpResponse  # noqa: E402
+from django.views.decorators.http import require_GET  # noqa: E402
+
+FRONTEND_MISSING = """<!doctype html><title>Campus Connect</title>
+<body style="font-family:system-ui;max-width:640px;margin:4rem auto;line-height:1.6">
+<h1>Frontend not built yet</h1>
+<p>The API is running (<a href="/api/docs/">API docs</a>, <a href="/admin/">admin</a>).
+To serve the React app from this server too, build it once:</p>
+<pre>cd frontend
+npm install
+npm run build</pre>
+<p>…or run <code>npm start</code> in the project folder, which builds it and starts Django.</p>
+</body>"""
+
+
+@require_GET
+def react_app(request, path=""):
+    """Return React's index.html for /, /marketplace, /product/3 … so client-side
+    routing works when Django serves the built frontend (frontend/dist)."""
+    index = django_settings.FRONTEND_DIST / "index.html"
+    if not index.exists():
+        return HttpResponse(FRONTEND_MISSING, status=404)
+    response = HttpResponse(index.read_text(encoding="utf-8"))
+    response["Cache-Control"] = "no-cache"  # always pick up a new build
+    return response

@@ -4,7 +4,7 @@ from django.urls import include, path, re_path
 from django.views.static import serve
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 
-from core.views import AdminStatsView, ContactView, health_check, public_stats
+from core.views import AdminStatsView, ContactView, health_check, public_stats, react_app
 
 admin.site.site_header = "Campus Connect Administration"
 admin.site.site_title = "Campus Connect Admin"
@@ -37,3 +37,7 @@ urlpatterns = [
 if settings.SERVE_MEDIA:
     media_prefix = settings.MEDIA_URL.strip("/")
     urlpatterns += [re_path(rf"^{media_prefix}/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT})]
+
+# Everything that isn't the API, admin, media or static files is a React page
+# (only used when Django serves the built frontend – see FRONTEND_DIST).
+urlpatterns += [re_path(r"^(?!api/|admin/|media/|static/)(?P<path>.*)$", react_app, name="react-app")]

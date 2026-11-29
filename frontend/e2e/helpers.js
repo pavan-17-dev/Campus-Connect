@@ -14,6 +14,7 @@ export async function register(page, { name, email }) {
   await page.check('#reg-terms');
   await page.getByRole('button', { name: 'Register' }).click();
   await page.waitForURL('**/dashboard');
+  await expect(page.locator('.cc-dash-side')).toBeVisible();
 }
 
 export async function login(page, email, password = PASSWORD) {
@@ -22,6 +23,7 @@ export async function login(page, email, password = PASSWORD) {
   await page.fill('#login-password', password);
   await page.getByRole('button', { name: 'Login' }).click();
   await page.waitForURL('**/dashboard**');
+  await expect(page.locator('.cc-dash-side')).toBeVisible(); // dashboard finished loading
 }
 
 export async function logout(page) {

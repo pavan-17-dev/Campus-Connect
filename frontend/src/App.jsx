@@ -74,7 +74,9 @@ export default function App() {
             <Route path="/notifications" element={<Navigate to="/dashboard?tab=notifications" replace />} />
             <Route path="/messages" element={<ProtectedRoute message="Log in to view your messages."><Messages /></ProtectedRoute>} />
             {/* In production this route should also require user.isAdmin (enforced by DRF permissions). */}
-            <Route path="/admin" element={<ProtectedRoute message="Log in with an admin account."><Admin /></ProtectedRoute>} />
+            <Route path="/admin-panel" element={<ProtectedRoute message="Log in with an admin account."><Admin /></ProtectedRoute>} />
+            {/* /admin/ is Django's own admin site when one server runs everything */}
+            <Route path="/admin" element={<Navigate to="/admin-panel" replace />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>

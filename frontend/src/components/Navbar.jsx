@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import Logo from './Logo';
 import NotificationBell from './NotificationBell';
 import { USE_API } from '../api/axios';
@@ -21,13 +21,19 @@ export default function Navbar() {
   const { user, isAuthenticated, logout } = useAuth();
   const { count } = useWishlist();
   const navigate = useNavigate();
-  const location = useLocation();
   const menuRef = useRef(null);
 
-  useEffect(() => {
+  // Close menus when a link inside them is clicked (and on browser back/forward).
+  // Closing on *every* address change could shut a menu the user had just opened
+  // while the next page was still loading.
+  const closeMenus = () => {
     setOpen(false);
     setMenuOpen(false);
-  }, [location.pathname]);
+  };
+  useEffect(() => {
+    window.addEventListener('popstate', closeMenus);
+    return () => window.removeEventListener('popstate', closeMenus);
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -48,6 +54,7 @@ export default function Navbar() {
   }, []);
 
   const handleLogout = () => {
+    closeMenus();
     logout();
     navigate('/');
   };
@@ -57,24 +64,24 @@ export default function Navbar() {
   return (
     <header className={`cc-navbar ${scrolled ? 'is-scrolled' : ''}`}>
       <nav className="container cc-navbar-inner" aria-label="Main navigation">
-        <Logo />
+        <Logo onClick={closeMenus} />
 
         <ul className={`cc-nav-links ${open ? 'is-open' : ''}`}>
           {links.map((l) => (
             <li key={l.to}>
-              <NavLink to={l.to} end={l.end} className={({ isActive }) => `cc-nav-link ${isActive ? 'active' : ''}`}>
+              <NavLink to={l.to} end={l.end} onClick={closeMenus} className={({ isActive }) => `cc-nav-link ${isActive ? 'active' : ''}`}>
                 {l.label}
               </NavLink>
             </li>
           ))}
           {!isAuthenticated && (
             <li className="cc-nav-auth-mobile">
-              <Link to="/login" className="btn btn-outline-primary w-100">Login</Link>
-              <Link to="/register" className="btn btn-primary w-100">Register</Link>
+              <Link to="/login" onClick={closeMenus} className="btn btn-outline-primary w-100">Login</Link>
+              <Link to="/register" onClick={closeMenus} className="btn btn-primary w-100">Register</Link>
             </li>
           )}
           <li className="cc-nav-sell-mobile">
-            <Link to="/sell" className="btn btn-primary w-100"><i className="bi bi-plus-lg me-1" />Sell Item</Link>
+            <Link to="/sell" onClick={closeMenus} className="btn btn-primary w-100"><i className="bi bi-plus-lg me-1" />Sell Item</Link>
           </li>
         </ul>
 
@@ -89,7 +96,7 @@ export default function Navbar() {
 
           {isAuthenticated && USE_API && <NotificationBell />}
 
-          <Link to="/wishlist" className="cc-icon-btn" aria-label={`Wishlist, ${count} items`}>
+          <Link to="/wishlist" onClick={closeMenus} className="cc-icon-btn" aria-label={`Wishlist, ${count} items`}>
             <i className="bi bi-heart" />
             {count > 0 && <span className="cc-icon-badge">{count}</span>}
           </Link>
@@ -112,12 +119,12 @@ export default function Navbar() {
                   <strong>{user.fullName}</strong>
                   <small>{user.email}</small>
                 </div>
-                <Link to="/dashboard" className="cc-dropdown-item"><i className="bi bi-grid" />Dashboard</Link>
-                <Link to="/my-products" className="cc-dropdown-item"><i className="bi bi-box-seam" />My Listings</Link>
-                <Link to="/orders" className="cc-dropdown-item"><i className="bi bi-bag-check" />My Orders</Link>
-                <Link to="/messages" className="cc-dropdown-item"><i className="bi bi-chat-dots" />Messages</Link>
-                <Link to="/profile?tab=edit" className="cc-dropdown-item"><i className="bi bi-person-gear" />Edit Profile</Link>
-                {user.isAdmin && <Link to="/admin" className="cc-dropdown-item"><i className="bi bi-shield-check" />Admin Panel</Link>}
+                <Link to="/dashboard" onClick={closeMenus} className="cc-dropdown-item"><i className="bi bi-grid" />Dashboard</Link>
+                <Link to="/my-products" onClick={closeMenus} className="cc-dropdown-item"><i className="bi bi-box-seam" />My Listings</Link>
+                <Link to="/orders" onClick={closeMenus} className="cc-dropdown-item"><i className="bi bi-bag-check" />My Orders</Link>
+                <Link to="/messages" onClick={closeMenus} className="cc-dropdown-item"><i className="bi bi-chat-dots" />Messages</Link>
+                <Link to="/profile?tab=edit" onClick={closeMenus} className="cc-dropdown-item"><i className="bi bi-person-gear" />Edit Profile</Link>
+                {user.isAdmin && <Link to="/admin-panel" onClick={closeMenus} className="cc-dropdown-item"><i className="bi bi-shield-check" />Admin Panel</Link>}
                 <button type="button" className="cc-dropdown-item text-danger" onClick={handleLogout}>
                   <i className="bi bi-box-arrow-right" />Logout
                 </button>
@@ -125,7 +132,7 @@ export default function Navbar() {
             )}
           </div>
 
-          <Link to="/sell" className="btn btn-primary cc-sell-btn">
+          <Link to="/sell" onClick={closeMenus} className="btn btn-primary cc-sell-btn">
             <i className="bi bi-plus-lg me-1" />Sell Item
           </Link>
 

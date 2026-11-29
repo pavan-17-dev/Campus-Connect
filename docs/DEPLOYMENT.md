@@ -80,6 +80,7 @@ Check it works: open `https://<your-api>.onrender.com/api/health/` and `https://
    ```
    VITE_API_BASE_URL=https://<your-api>.onrender.com/api
    ```
+   This one is **required** on Vercel. Without it the app calls `/api` on the Vercel address, which only works locally (where Vite or Django answer it).
    (`VITE_USE_API` defaults to the real API; only set it to `false` for an offline demo.)
 4. **Deploy.** `frontend/vercel.json` already rewrites every route to `index.html`, so links like `/product/3` work after a page refresh.
 

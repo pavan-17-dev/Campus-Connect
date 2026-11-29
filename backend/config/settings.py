@@ -236,6 +236,13 @@ STORAGES = {
     },
 }
 
+# Single-server mode: Django also serves the built React app (frontend/dist).
+# `npm start` in the project root builds it and runs Django on one address.
+# On Vercel + Render this folder doesn't exist and the setting does nothing.
+FRONTEND_DIST = Path(os.getenv("FRONTEND_DIST", BASE_DIR.parent / "frontend" / "dist"))
+if (FRONTEND_DIST / "index.html").exists():
+    WHITENOISE_ROOT = FRONTEND_DIST  # /assets/*.js, /favicon.svg … served directly
+
 # Uploaded images live in MEDIA_ROOT. On Render, attach a persistent disk and
 # point MEDIA_ROOT at its mount path (e.g. /var/data/media) – the normal
 # filesystem is wiped on every deploy. SERVE_MEDIA lets Django serve those files.

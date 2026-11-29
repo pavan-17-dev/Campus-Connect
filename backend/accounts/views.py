@@ -1,8 +1,3 @@
-from django.conf import settings
-from django.contrib.auth.tokens import default_token_generator
-from django.core.mail import send_mail
-from django.utils.encoding import force_bytes
-from django.utils.http import urlsafe_base64_encode
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import filters, generics, permissions, serializers, status
 from rest_framework.response import Response
@@ -12,6 +7,7 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenRefreshView
 
+from .emails import send_password_reset_email, send_verification_email
 from .models import User
 from .permissions import IsAdminRole
 from .serializers import (
@@ -23,6 +19,7 @@ from .serializers import (
     ProfileUpdateSerializer,
     RegisterSerializer,
     UserSerializer,
+    VerifyEmailSerializer,
     tokens_for,
 )
 
@@ -52,8 +49,9 @@ class RegisterView(AuthThrottleMixin, generics.CreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
+        send_verification_email(user)
         return Response(
-            {"detail": "Account created successfully.", "user": UserSerializer(user, context={"request": request}).data, **tokens_for(user)},
+            {"detail": "Account created. We've emailed you a link to verify your college email.", "user": UserSerializer(user, context={"request": request}).data, **tokens_for(user)},
             status=status.HTTP_201_CREATED,
         )
 
@@ -142,17 +140,7 @@ class PasswordResetRequestView(AuthThrottleMixin, APIView):
         serializer.is_valid(raise_exception=True)
         user = User.objects.filter(email__iexact=serializer.validated_data["email"], is_active=True).first()
         if user:
-            uid = urlsafe_base64_encode(force_bytes(user.pk))
-            token = default_token_generator.make_token(user)
-            link = f"{settings.FRONTEND_URL.rstrip('/')}/reset-password?uid={uid}&token={token}"
-            send_mail(
-                "Reset your Campus Connect password",
-                f"Hi {user.full_name},\n\nUse this link to reset your password:\n{link}\n\n"
-                "If you didn't request this, you can ignore this email.",
-                settings.DEFAULT_FROM_EMAIL,
-                [user.email],
-                fail_silently=True,
-            )
+            send_password_reset_email(user)
         return Response({"detail": "If an account exists for this email, a reset link has been sent."})
 
 
@@ -168,6 +156,36 @@ class PasswordResetConfirmView(AuthThrottleMixin, APIView):
         user.set_password(serializer.validated_data["new_password"])
         user.save(update_fields=["password"])
         return Response({"detail": "Password has been reset. You can now log in."})
+
+
+@extend_schema(tags=["auth"], request=VerifyEmailSerializer, responses={200: UserSerializer})
+class VerifyEmailView(AuthThrottleMixin, APIView):
+    """POST /api/auth/verify-email/ {uid, token} – the link from the welcome email."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        serializer = VerifyEmailSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.validated_data["user"]
+        if not user.is_email_verified:
+            user.is_email_verified = True
+            user.save(update_fields=["is_email_verified"])
+        return Response({"detail": "Your email is verified. Welcome to Campus Connect!", "user": UserSerializer(user, context={"request": request}).data})
+
+
+@extend_schema(tags=["auth"], request=None, responses={200: DetailResponse})
+class ResendVerificationView(AuthThrottleMixin, APIView):
+    """POST /api/auth/verify-email/resend/ – email a fresh verification link to the logged-in user."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        if request.user.is_email_verified:
+            return Response({"detail": "Your email is already verified."})
+        send_verification_email(request.user)
+        return Response({"detail": f"Verification link sent to {request.user.email}."})
 
 
 # --------------------------------------------------------------------------- #

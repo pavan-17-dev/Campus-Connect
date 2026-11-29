@@ -9,6 +9,8 @@ urlpatterns = [
     path("token/refresh/", views.ThrottledTokenRefreshView.as_view(), name="auth-token-refresh"),
     path("profile/", views.ProfileView.as_view(), name="auth-profile"),
     path("change-password/", views.ChangePasswordView.as_view(), name="auth-change-password"),
+    path("verify-email/", views.VerifyEmailView.as_view(), name="auth-verify-email"),
+    path("verify-email/resend/", views.ResendVerificationView.as_view(), name="auth-verify-email-resend"),
     path("password-reset/", views.PasswordResetRequestView.as_view(), name="auth-password-reset"),
     path("password-reset/confirm/", views.PasswordResetConfirmView.as_view(), name="auth-password-reset-confirm"),
     # Administrator only

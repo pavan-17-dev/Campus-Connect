@@ -8,7 +8,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from accounts.permissions import IsAdminRole
+from accounts.permissions import IsAdminRole, IsVerifiedStudent
 
 from .filters import ProductFilter
 from .models import Category, Product, ProductImage, ProductReport
@@ -69,6 +69,12 @@ class ProductViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         return Product.objects.visible().with_related()
+
+    def get_permissions(self):
+        permissions_list = super().get_permissions()
+        if self.action == "create":
+            permissions_list.append(IsVerifiedStudent())  # selling needs a verified college email
+        return permissions_list
 
     def perform_create(self, serializer):
         serializer.save(seller=self.request.user)

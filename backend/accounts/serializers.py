@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth import authenticate, password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.contrib.auth.tokens import default_token_generator
@@ -33,14 +34,22 @@ class UserSerializer(serializers.ModelSerializer):
     phone = serializers.CharField(source="profile.phone", read_only=True)
     bio = serializers.CharField(source="profile.bio", read_only=True)
     profile_picture = serializers.ImageField(source="profile.profile_picture", read_only=True)
+    email_verification_required = serializers.SerializerMethodField(
+        help_text="True when the server requires a verified email to sell, buy and message"
+    )
 
     class Meta:
         model = User
         fields = [
             "id", "full_name", "email", "username", "phone", "college", "student_id", "department",
-            "year_of_study", "profile_picture", "bio", "role", "is_admin", "is_email_verified", "initials", "joined",
+            "year_of_study", "profile_picture", "bio", "role", "is_admin", "is_email_verified",
+            "email_verification_required", "initials", "joined",
         ]
         read_only_fields = ["id", "full_name", "email", "username", "role", "is_admin", "is_email_verified", "joined"]
+
+
+    def get_email_verification_required(self, obj) -> bool:
+        return settings.REQUIRE_EMAIL_VERIFICATION
 
 
 class ProfileUpdateSerializer(serializers.Serializer):
@@ -223,5 +232,25 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
         if not default_token_generator.check_token(user, attrs["token"]):
             raise serializers.ValidationError("This reset link is invalid or has expired.")
         check_password_strength(attrs["new_password"], user, "new_password")
+        attrs["user"] = user
+        return attrs
+
+
+class VerifyEmailSerializer(serializers.Serializer):
+    uid = serializers.CharField()
+    token = serializers.CharField()
+
+    def validate(self, attrs):
+        from .tokens import email_verification_token
+
+        try:
+            user = User.objects.get(pk=force_str(urlsafe_base64_decode(attrs["uid"])))
+        except (User.DoesNotExist, ValueError, TypeError, OverflowError):
+            raise serializers.ValidationError("This verification link is invalid or has expired.")
+        if user.is_email_verified:
+            attrs["user"] = user
+            return attrs
+        if not email_verification_token.check_token(user, attrs["token"]):
+            raise serializers.ValidationError("This verification link is invalid or has expired.")
         attrs["user"] = user
         return attrs

@@ -137,6 +137,10 @@ AUTH_PASSWORD_VALIDATORS = [
 REQUIRE_COLLEGE_EMAIL = env_bool("REQUIRE_COLLEGE_EMAIL", True)
 COLLEGE_EMAIL_SUFFIXES = env_list("COLLEGE_EMAIL_SUFFIXES", ".ac.in,.edu,.edu.in")
 ALLOWED_EMAIL_DOMAINS = env_list("ALLOWED_EMAIL_DOMAINS", "")
+# When True, students must click the link emailed at registration before they can
+# list items, place orders or send messages (browsing always works). Needs a real
+# email backend (SMTP) in production so students actually receive the link.
+REQUIRE_EMAIL_VERIFICATION = env_bool("REQUIRE_EMAIL_VERIFICATION", False)
 
 # --------------------------------------------------------------------------- #
 # Django REST Framework & JWT

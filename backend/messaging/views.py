@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from accounts.permissions import IsVerifiedStudent
 from products.models import Product, ProductImage
 
 from . import services
@@ -51,6 +52,14 @@ def _resolve_target(user, data):
 
 
 class SendThrottleMixin:
+    """POSTs (sending messages) are rate-limited and need a verified college email."""
+
+    def get_permissions(self):
+        permissions_list = super().get_permissions()
+        if self.request.method == "POST":
+            permissions_list.append(IsVerifiedStudent())
+        return permissions_list
+
     def get_throttles(self):
         if self.request.method == "POST":
             self.throttle_scope = "messages"

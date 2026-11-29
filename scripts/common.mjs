@@ -1,6 +1,6 @@
 // Shared helpers for the one-command scripts (no extra packages needed).
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,7 +21,15 @@ export const npm = isWindows ? 'npm.cmd' : 'npm';
 
 export function checkSetup({ needFrontendModules = true } = {}) {
   const problems = [];
-  if (!existsSync(path.join(BACKEND, '.env'))) problems.push('backend/.env is missing → copy backend/.env.example to backend/.env and fill it in');
+  const envFile = path.join(BACKEND, '.env');
+  if (!existsSync(envFile)) problems.push('backend/.env is missing → copy backend/.env.example to backend/.env and fill it in');
+  else {
+    const debug = readFileSync(envFile, 'utf8').match(/^\s*DEBUG\s*=\s*(\S*)/m)?.[1]?.toLowerCase();
+    if (!['true', '1', 'yes', 'on'].includes(debug)) {
+      console.warn('⚠️  backend/.env has DEBUG=' + (debug || '(not set)') + '. On your own computer use DEBUG=True,');
+      console.warn('   otherwise Django forces https and does not serve uploaded photos.\n');
+    }
+  }
   if (needFrontendModules && !existsSync(path.join(FRONTEND, 'node_modules'))) problems.push('frontend packages missing → run: cd frontend && npm install');
   if (problems.length) {
     console.error('\n❌ Setup needed first:\n  - ' + problems.join('\n  - ') + '\n');

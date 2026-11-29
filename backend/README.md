@@ -313,11 +313,11 @@ Inputs are validated before reaching Gemini (length limits, no links or prompt-i
 ```bash
 cd backend
 source .venv/bin/activate
-python manage.py test                     # all 128 tests
+python manage.py test                     # all 133 tests
 python manage.py test orders              # one app
 python manage.py test core.tests.test_workflow -v 2   # the 10-step marketplace workflow
 ```
-The 128 tests cover authentication and verification, profiles, products and images, search and filters, the order lifecycle and **concurrent orders** (PostgreSQL row locking), messaging privacy, notifications, the wishlist, the AI endpoints (Gemini is mocked, so no key is needed), database constraints and transactions, and the full register-to-completed-order workflow. They run against PostgreSQL using `DATABASE_URL` (the user needs `CREATEDB`).
+The 133 tests cover authentication and verification, profiles, products and images, search and filters, the order lifecycle and **concurrent orders** (PostgreSQL row locking), messaging privacy, notifications, the wishlist, the AI endpoints (Gemini is mocked, so no key is needed), database constraints and transactions, and the full register-to-completed-order workflow. They run against PostgreSQL using `DATABASE_URL` (the user needs `CREATEDB`).
 
 Frontend unit tests and Playwright browser tests: see [docs/TESTING.md](../docs/TESTING.md).
 

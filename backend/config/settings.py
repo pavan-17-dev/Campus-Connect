@@ -20,6 +20,19 @@ def env_bool(name, default=False):
     return os.getenv(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
 
 
+def env_str(name, default=""):
+    """Like os.getenv, but an empty value (e.g. `MEDIA_ROOT=` in .env) means "use the default"."""
+    value = os.getenv(name, "").strip()
+    return value or default
+
+
+def env_path(name, default):
+    """A folder path from the environment. Relative paths are relative to backend/, never
+    to the folder a command happens to be run from."""
+    path = Path(env_str(name, str(default))).expanduser()
+    return path if path.is_absolute() else (BASE_DIR / path).resolve()
+
+
 def env_list(name, default=""):
     return [item.strip() for item in os.getenv(name, default).split(",") if item.strip()]
 
@@ -222,8 +235,8 @@ USE_TZ = True
 # --------------------------------------------------------------------------- #
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-MEDIA_URL = os.getenv("MEDIA_URL", "/media/")
-MEDIA_ROOT = Path(os.getenv("MEDIA_ROOT", BASE_DIR / "media"))
+MEDIA_URL = env_str("MEDIA_URL", "/media/")
+MEDIA_ROOT = env_path("MEDIA_ROOT", BASE_DIR / "media")
 
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
@@ -239,7 +252,7 @@ STORAGES = {
 # Single-server mode: Django also serves the built React app (frontend/dist).
 # `npm start` in the project root builds it and runs Django on one address.
 # On Vercel + Render this folder doesn't exist and the setting does nothing.
-FRONTEND_DIST = Path(os.getenv("FRONTEND_DIST", BASE_DIR.parent / "frontend" / "dist"))
+FRONTEND_DIST = env_path("FRONTEND_DIST", BASE_DIR.parent / "frontend" / "dist")
 if (FRONTEND_DIST / "index.html").exists():
     WHITENOISE_ROOT = FRONTEND_DIST  # /assets/*.js, /favicon.svg … served directly
 
@@ -258,7 +271,7 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 # Google Gemini (server-side only)
 # --------------------------------------------------------------------------- #
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = env_str("GEMINI_MODEL", "gemini-2.5-flash")
 GEMINI_TIMEOUT_SECONDS = int(os.getenv("GEMINI_TIMEOUT_SECONDS", "20"))
 # 0 disables "thinking" on Gemini 2.5 Flash for faster, cheaper replies. Leave
 # empty for models that do not support a thinking budget.
@@ -267,14 +280,14 @@ GEMINI_THINKING_BUDGET = os.getenv("GEMINI_THINKING_BUDGET", "0")
 # --------------------------------------------------------------------------- #
 # Email (password reset). Console backend unless SMTP is configured.
 # --------------------------------------------------------------------------- #
-EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+EMAIL_BACKEND = env_str("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 EMAIL_HOST = os.getenv("EMAIL_HOST", "")
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
-DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "Campus Connect <no-reply@campusconnect.local>")
-FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
+DEFAULT_FROM_EMAIL = env_str("DEFAULT_FROM_EMAIL", "Campus Connect <no-reply@campusconnect.local>")
+FRONTEND_URL = env_str("FRONTEND_URL", "http://localhost:5173")
 
 # --------------------------------------------------------------------------- #
 # Production security

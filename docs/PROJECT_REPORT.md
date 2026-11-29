@@ -28,7 +28,7 @@ Every semester, college students spend large sums on textbooks, calculators, lab
 
 A Google Gemini integration helps sellers write clear product descriptions and answers shoppers' questions in a chat assistant. The API key never leaves the server.
 
-The system uses a React single-page application and a Django REST Framework API backed by PostgreSQL. It is secured with JWT authentication, role- and object-level permissions, rate limiting and server-side validation. It is covered by 170 automated tests, including the complete buyer–seller workflow in a real browser.
+The system uses a React single-page application and a Django REST Framework API backed by PostgreSQL. It is secured with JWT authentication, role- and object-level permissions, rate limiting and server-side validation. It is covered by 175 automated tests, including the complete buyer–seller workflow in a real browser.
 
 ---
 
@@ -179,7 +179,7 @@ Students (who act as buyers and sellers), administrators, and visitors (browse o
 | Performance | Fast lists | Pagination (12/page), database indexes, `select_related`/`prefetch_related` |
 | Maintainability | Organised code | Separate Django apps; React components, pages and services; service layer for business rules |
 | Portability | Runs anywhere | Environment-based settings; same code locally and on Render |
-| Testability | Automated tests | 128 backend + 26 frontend unit + 16 browser tests |
+| Testability | Automated tests | 133 backend + 26 frontend unit + 16 browser tests |
 
 ---
 
@@ -727,12 +727,12 @@ The floating "Ask AI" chat sends the question (and up to the last 10 turns) to `
 ### 21.1 Test strategy
 | Level | Tool | Count | What it covers |
 |---|---|---|---|
-| Backend unit/API | Django test runner + DRF `APITestCase` on PostgreSQL | **128** | Every endpoint, permissions, validation, database constraints, transactions, concurrency, AI error handling |
+| Backend unit/API | Django test runner + DRF `APITestCase` on PostgreSQL | **133** | Every endpoint, permissions, validation, database constraints, transactions, concurrency, AI error handling |
 | Backend integration | `core/tests/test_workflow.py` | (included above) | The full 10-step workflow through the API with real JWT login |
 | Frontend unit | Vitest + React Testing Library | **26** | Validation, formatting, API normalisers, error parsing, LoginForm, ProductCard, FilterSidebar |
 | End-to-end | Playwright (Chromium) | **16** | 10-step workflow through the real UI, wishlist sync, editing, seller profile, contact, profile/password, email links, routes, admin access, phone layouts |
 
-All 170 tests pass. How to run them: [TESTING.md](TESTING.md).
+All 175 tests pass. How to run them: [TESTING.md](TESTING.md).
 
 ### 21.2 Representative test cases
 
@@ -858,7 +858,7 @@ Campus Connect meets its objectives. It provides a secure, verified, campus-only
 
 The React frontend gives a responsive, consistent experience across devices. The Django REST backend enforces every rule on the server: authentication, ownership, valid order transitions, private messaging and input validation. PostgreSQL constraints and row-level locking guarantee that an item can never be sold twice, even under simultaneous requests. The Google Gemini integration adds practical AI help (better listings and a shopping assistant) while keeping the API key secure and every AI output under the student's control.
 
-A test suite of 170 automated tests, including the complete buyer–seller workflow in a real browser, verifies the system and found and fixed real defects during development. The project is organised for GitHub submission and ready to deploy on Vercel and Render.
+A test suite of 175 automated tests, including the complete buyer–seller workflow in a real browser, verifies the system and found and fixed real defects during development. The project is organised for GitHub submission and ready to deploy on Vercel and Render.
 
 ---
 

@@ -247,9 +247,7 @@ class VerifyEmailSerializer(serializers.Serializer):
             user = User.objects.get(pk=force_str(urlsafe_base64_decode(attrs["uid"])))
         except (User.DoesNotExist, ValueError, TypeError, OverflowError):
             raise serializers.ValidationError("This verification link is invalid or has expired.")
-        if user.is_email_verified:
-            attrs["user"] = user
-            return attrs
+        # Always check the signed token first, even for already-verified accounts.
         if not email_verification_token.check_token(user, attrs["token"]):
             raise serializers.ValidationError("This verification link is invalid or has expired.")
         attrs["user"] = user

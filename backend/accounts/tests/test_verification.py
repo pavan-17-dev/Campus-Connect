@@ -34,7 +34,11 @@ class EmailVerificationTests(APITestBase):
 
     def test_invalid_link(self):
         self.register()
-        uid, _ = link_parts(mail.outbox[0].body)
+        uid, token = link_parts(mail.outbox[0].body)
+        res = self.client.post(reverse("auth-verify-email"), {"uid": uid, "token": "forged-token"})
+        self.assertEqual(res.status_code, 400)
+        # Still rejected after the account is verified (forged links never "succeed").
+        self.client.post(reverse("auth-verify-email"), {"uid": uid, "token": token})
         res = self.client.post(reverse("auth-verify-email"), {"uid": uid, "token": "forged-token"})
         self.assertEqual(res.status_code, 400)
         self.assertEqual(self.client.post(reverse("auth-verify-email"), {"uid": "garbage", "token": "x"}).status_code, 400)

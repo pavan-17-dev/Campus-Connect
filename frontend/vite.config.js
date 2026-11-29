@@ -6,4 +6,14 @@ export default defineConfig({
   server: {
     port: 5173,
   },
+  // Unit tests (npm test). Components run against the built-in sample data,
+  // so these tests need no backend.
+  test: {
+    environment: 'jsdom',
+    globals: true,
+    setupFiles: './src/test/setup.js',
+    include: ['src/**/*.test.{js,jsx}'],
+    env: { VITE_USE_API: 'false' },
+    css: false,
+  },
 });

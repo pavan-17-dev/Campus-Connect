@@ -45,7 +45,10 @@ def api_exception_handler(exc, context):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
-    if isinstance(exc, exceptions.ValidationError):
+    if isinstance(exc, exceptions.Throttled):
+        wait = f" Please wait {int(exc.wait)} seconds and try again." if exc.wait else " Please try again shortly."
+        response.data = {"detail": "Too many attempts." + wait}
+    elif isinstance(exc, exceptions.ValidationError):
         errors = response.data if isinstance(response.data, dict) else {"non_field_errors": response.data}
         response.data = {"detail": _first_message(errors) or "Invalid input.", "errors": errors}
     elif isinstance(response.data, dict) and "detail" in response.data:

@@ -119,6 +119,7 @@ export default function AIAssistant() {
 
           <form className="cc-ai-input" onSubmit={(e) => { e.preventDefault(); send(input); }}>
             <input
+              name="ai-message"
               ref={inputRef}
               type="text"
               className="form-control"

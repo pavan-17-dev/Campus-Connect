@@ -147,7 +147,7 @@ export default function Messages() {
             <h1>Messages</h1>
             <div className="cc-input-icon">
               <i className="bi bi-search" />
-              <input type="search" className="form-control form-control-sm" placeholder="Search conversations" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search conversations" />
+              <input type="search" name="conversation-search" className="form-control form-control-sm" placeholder="Search conversations" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search conversations" />
             </div>
           </div>
           <ul>

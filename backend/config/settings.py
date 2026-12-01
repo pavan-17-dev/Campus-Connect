@@ -308,4 +308,6 @@ LOGGING = {
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": os.getenv("LOG_LEVEL", "INFO")},
+    # The HTTP client used by google-genai logs every request at INFO – too noisy.
+    "loggers": {"httpx": {"level": "WARNING"}, "google_genai": {"level": "WARNING"}},
 }

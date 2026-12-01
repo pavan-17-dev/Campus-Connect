@@ -99,6 +99,7 @@ export default function ChatWindow({ conversation, product, onSend, onBack, send
 
       <form className="cc-chat-input" onSubmit={submit}>
         <input
+          name="message"
           type="text"
           className="form-control"
           placeholder="Type a message…"

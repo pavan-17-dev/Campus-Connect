@@ -28,19 +28,72 @@ def _client(api_key, timeout_seconds):
     return genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=timeout_seconds * 1000))
 
 
-def _config(system_instruction, temperature, max_output_tokens, response_schema):
+def _config(system_instruction, temperature, max_output_tokens, response_schema, use_thinking=True):
     kwargs = {
         "system_instruction": system_instruction,
         "temperature": temperature,
         "max_output_tokens": max_output_tokens,
     }
     budget = str(settings.GEMINI_THINKING_BUDGET).strip()
-    if budget not in ("", "none"):
+    if use_thinking and budget not in ("", "none"):
         kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=int(budget))
     if response_schema is not None:
         kwargs["response_mime_type"] = "application/json"
         kwargs["response_schema"] = response_schema
     return types.GenerateContentConfig(**kwargs)
+
+
+def _scrub(text):
+    """Never let the API key appear in logs or responses."""
+    text = str(text or "")
+    return text.replace(settings.GEMINI_API_KEY, "***") if settings.GEMINI_API_KEY else text
+
+
+def describe_error(exc):
+    """(short reason, how to fix it) for a Gemini/network error – used by views and check_gemini."""
+    if isinstance(exc, errors.APIError):
+        message = _scrub(getattr(exc, "message", "") or exc)
+        status = getattr(exc, "status", "") or ""
+        reason = f"{exc.code} {status}: {message}".strip()
+        lower = message.lower()
+        if "api key" in lower and ("invalid" in lower or "not valid" in lower or "expired" in lower):
+            fix = ("The API key is wrong or expired. Create a new key at https://aistudio.google.com/apikey and "
+                   "paste it into backend/.env as GEMINI_API_KEY=... (no quotes or spaces), then restart.")
+        elif "location" in lower and "not supported" in lower:
+            fix = "The Gemini API is not available in this region/account. Try another Google account or network."
+        elif exc.code == 403:
+            fix = ("This key is not allowed to use the Gemini API (restricted key or API disabled in its Google "
+                   "Cloud project). Create a new key in Google AI Studio.")
+        elif exc.code == 404:
+            fix = (f"The model '{settings.GEMINI_MODEL}' is not available to your key. Run "
+                   "'python manage.py check_gemini --list-models' and set GEMINI_MODEL in backend/.env to one of "
+                   "the listed models, then restart.")
+        elif exc.code == 429:
+            fix = "Free-tier rate limit or quota reached. Wait a minute, or check usage in Google AI Studio."
+        elif "thinking" in lower:
+            fix = "This model does not accept the thinking setting. Put GEMINI_THINKING_BUDGET= (empty) in backend/.env."
+        elif exc.code and exc.code >= 500:
+            fix = "Google's service had a temporary problem. Try again in a few minutes."
+        else:
+            fix = "See the message from Google above."
+        return reason, fix
+    if isinstance(exc, httpx.TimeoutException):
+        return (f"timed out after {settings.GEMINI_TIMEOUT_SECONDS}s",
+                "Slow or blocked connection. Check your internet, or raise GEMINI_TIMEOUT_SECONDS.")
+    if isinstance(exc, httpx.HTTPError):
+        return (f"network error: {_scrub(exc)}",
+                "The server could not reach generativelanguage.googleapis.com. Check the internet connection, "
+                "proxy, VPN, firewall or antivirus web protection.")
+    return _scrub(exc), "Unexpected error – see the server log."
+
+
+def _unavailable(exc):
+    """503 for the frontend. On your own computer (DEBUG=True) it also says *why*."""
+    detail = AIServiceUnavailable.default_detail
+    if settings.DEBUG:
+        reason, fix = describe_error(exc)
+        detail = f"{detail} [Debug info – Gemini said: {reason}. Fix: {fix}]"
+    return AIServiceUnavailable(detail)
 
 
 def generate(contents, *, system_instruction, temperature=0.7, max_output_tokens=800, response_schema=None):
@@ -49,25 +102,39 @@ def generate(contents, *, system_instruction, temperature=0.7, max_output_tokens
         raise AIServiceUnavailable("AI features are not configured on the server (GEMINI_API_KEY is missing).")
 
     client = _client(settings.GEMINI_API_KEY, settings.GEMINI_TIMEOUT_SECONDS)
-    try:
-        response = client.models.generate_content(
+
+    def call(use_thinking=True):
+        return client.models.generate_content(
             model=settings.GEMINI_MODEL,
             contents=contents,
-            config=_config(system_instruction, temperature, max_output_tokens, response_schema),
+            config=_config(system_instruction, temperature, max_output_tokens, response_schema, use_thinking),
         )
+
+    try:
+        try:
+            response = call()
+        except errors.APIError as exc:
+            # Some models reject a thinking budget – retry once without it instead of failing.
+            if exc.code == 400 and "thinking" in str(getattr(exc, "message", "")).lower():
+                logger.info("Gemini model %s rejected the thinking budget; retrying without it", settings.GEMINI_MODEL)
+                response = call(use_thinking=False)
+            else:
+                raise
     except errors.APIError as exc:
-        logger.warning("Gemini API error %s: %s", exc.code, getattr(exc, "message", exc))
+        reason, fix = describe_error(exc)
+        logger.warning("Gemini API error – %s | Fix: %s", reason, fix)
         if exc.code == 429:
             raise AIRateLimited()
         if exc.code in (408, 504):
             raise AITimeout()
-        raise AIServiceUnavailable()
-    except httpx.TimeoutException:
-        logger.warning("Gemini request timed out after %ss", settings.GEMINI_TIMEOUT_SECONDS)
+        raise _unavailable(exc)
+    except httpx.TimeoutException as exc:
+        logger.warning("Gemini request %s", describe_error(exc)[0])
         raise AITimeout()
     except httpx.HTTPError as exc:
-        logger.warning("Gemini network error: %s", exc)
-        raise AIServiceUnavailable()
+        reason, fix = describe_error(exc)
+        logger.warning("Gemini %s | Fix: %s", reason, fix)
+        raise _unavailable(exc)
 
     text = (getattr(response, "text", None) or "").strip()
     if not text:  # e.g. blocked by safety filters

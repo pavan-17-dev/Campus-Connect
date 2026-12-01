@@ -73,6 +73,7 @@ export default function ListingManager({ listings, setListings, loading }) {
             </div>
             <div className="cc-listing-actions">
               <select
+                name={`status-${p.id}`}
                 className="form-select form-select-sm"
                 value={status}
                 disabled={busy === p.id}

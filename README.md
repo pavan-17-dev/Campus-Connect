@@ -93,7 +93,7 @@ You can still run the two servers separately: `python manage.py runserver` in `b
 ## Tests
 
 ```bash
-npm test             # 133 backend tests (PostgreSQL) + 26 frontend unit tests
+npm test             # 140 backend tests (PostgreSQL) + 26 frontend unit tests
 ```
 ```bash
 npm run test:e2e     # 16 browser tests (keep `npm run dev` running in another terminal; see docs/TESTING.md)

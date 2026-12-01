@@ -196,7 +196,7 @@ export default function ProductForm({
             <i className="bi bi-cloud-arrow-up" />
             <strong>Drag &amp; drop photos here, or click to browse</strong>
             <small>JPG, PNG or WEBP · up to {MAX_IMAGES} photos · max {MAX_IMAGE_MB} MB each</small>
-            <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
+            <input ref={fileInput} name="photos" type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
           </div>
           {errors.images && <div className="text-danger small mt-2">{errors.images}</div>}
           {(existingImages.length > 0 || previews.length > 0) && (

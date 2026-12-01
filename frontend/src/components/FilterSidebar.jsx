@@ -33,7 +33,7 @@ export default function FilterSidebar({ filters, onChange, onReset, counts = {} 
         <h3>Category</h3>
         {categories.map((c) => (
           <label key={c.slug} className="cc-filter-check">
-            <input type="checkbox" className="form-check-input" checked={filters.categories.includes(c.slug)} onChange={() => toggleIn('categories', c.slug)} />
+            <input type="checkbox" name="category" value={c.slug} className="form-check-input" checked={filters.categories.includes(c.slug)} onChange={() => toggleIn('categories', c.slug)} />
             <span>{c.name}</span>
             {counts[c.slug] != null && <small>{counts[c.slug]}</small>}
           </label>
@@ -43,11 +43,12 @@ export default function FilterSidebar({ filters, onChange, onReset, counts = {} 
       <div className="cc-filter-group">
         <h3>Price range</h3>
         <div className="d-flex gap-2 align-items-center mb-2">
-          <input type="number" min="0" className="form-control form-control-sm" placeholder="Min ₹" value={filters.minPrice} onChange={(e) => onChange({ minPrice: e.target.value })} aria-label="Minimum price" />
+          <input type="number" name="min_price" min="0" className="form-control form-control-sm" placeholder="Min ₹" value={filters.minPrice} onChange={(e) => onChange({ minPrice: e.target.value })} aria-label="Minimum price" />
           <span className="text-muted-cc">–</span>
-          <input type="number" min="0" className="form-control form-control-sm" placeholder="Max ₹" value={filters.maxPrice} onChange={(e) => onChange({ maxPrice: e.target.value })} aria-label="Maximum price" />
+          <input type="number" name="max_price" min="0" className="form-control form-control-sm" placeholder="Max ₹" value={filters.maxPrice} onChange={(e) => onChange({ maxPrice: e.target.value })} aria-label="Maximum price" />
         </div>
         <input
+          name="max_price_slider"
           type="range"
           className="form-range"
           min="0"
@@ -91,7 +92,7 @@ export default function FilterSidebar({ filters, onChange, onReset, counts = {} 
         <h3>Condition</h3>
         {conditions.map((c) => (
           <label key={c} className="cc-filter-check">
-            <input type="checkbox" className="form-check-input" checked={filters.condition.includes(c)} onChange={() => toggleIn('condition', c)} />
+            <input type="checkbox" name="condition" value={c} className="form-check-input" checked={filters.condition.includes(c)} onChange={() => toggleIn('condition', c)} />
             <span>{c}</span>
           </label>
         ))}

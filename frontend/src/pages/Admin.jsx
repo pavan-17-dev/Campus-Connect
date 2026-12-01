@@ -191,7 +191,7 @@ export default function Admin() {
             <div className="cc-table-toolbar">
               <div className="cc-input-icon">
                 <i className="bi bi-search" />
-                <input type="search" className="form-control form-control-sm" placeholder="Search students…" value={userQuery} onChange={(e) => setUserQuery(e.target.value)} aria-label="Search students" />
+                <input type="search" name="user-search" className="form-control form-control-sm" placeholder="Search students…" value={userQuery} onChange={(e) => setUserQuery(e.target.value)} aria-label="Search students" />
               </div>
               <span className="small text-muted-cc">{filteredUsers.length} students</span>
             </div>
@@ -229,7 +229,7 @@ export default function Admin() {
             <div className="cc-table-toolbar">
               <div className="cc-input-icon">
                 <i className="bi bi-search" />
-                <input type="search" className="form-control form-control-sm" placeholder="Search listings…" value={productQuery} onChange={(e) => setProductQuery(e.target.value)} aria-label="Search listings" />
+                <input type="search" name="listing-search" className="form-control form-control-sm" placeholder="Search listings…" value={productQuery} onChange={(e) => setProductQuery(e.target.value)} aria-label="Search listings" />
               </div>
               <span className="small text-muted-cc">{filteredItems.length} listings</span>
             </div>

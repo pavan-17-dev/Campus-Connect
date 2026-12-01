@@ -285,6 +285,8 @@ Created automatically: new order request (→ seller), accepted / declined / com
 | POST | `/ai/generate-description/` | 🔐 | `{title, category, condition, details?}` → `{description, model, requires_review: true}`. Nothing is saved |
 | POST | `/ai/assistant/` | 🔓 | `{message, history?: [{role: user|assistant, text}]}` → `{reply, products}` |
 
+**Checking your Gemini setup:** `python manage.py check_gemini` sends one test request and explains any problem (wrong key, model not available, rate limit, network blocked). `python manage.py check_gemini --list-models` lists the models your key can use; set one with `GEMINI_MODEL=` in `.env`. With `DEBUG=True`, the app's own AI error messages also include Google's reason.
+
 Inputs are validated before reaching Gemini (length limits, no links or prompt-injection phrases). The assistant only recommends real, available listings. Limits: 10 requests/minute and 100/day per user (or per IP).
 
 ### Utility
@@ -313,11 +315,11 @@ Inputs are validated before reaching Gemini (length limits, no links or prompt-i
 ```bash
 cd backend
 source .venv/bin/activate
-python manage.py test                     # all 133 tests
+python manage.py test                     # all 140 tests
 python manage.py test orders              # one app
 python manage.py test core.tests.test_workflow -v 2   # the 10-step marketplace workflow
 ```
-The 133 tests cover authentication and verification, profiles, products and images, search and filters, the order lifecycle and **concurrent orders** (PostgreSQL row locking), messaging privacy, notifications, the wishlist, the AI endpoints (Gemini is mocked, so no key is needed), database constraints and transactions, and the full register-to-completed-order workflow. They run against PostgreSQL using `DATABASE_URL` (the user needs `CREATEDB`).
+The 140 tests cover authentication and verification, profiles, products and images, search and filters, the order lifecycle and **concurrent orders** (PostgreSQL row locking), messaging privacy, notifications, the wishlist, the AI endpoints (Gemini is mocked, so no key is needed), database constraints and transactions, and the full register-to-completed-order workflow. They run against PostgreSQL using `DATABASE_URL` (the user needs `CREATEDB`).
 
 Frontend unit tests and Playwright browser tests: see [docs/TESTING.md](../docs/TESTING.md).
 

@@ -271,10 +271,14 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 # Google Gemini (server-side only)
 # --------------------------------------------------------------------------- #
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = env_str("GEMINI_MODEL", "gemini-2.5-flash")
+# Google retires older models (gemini-2.5-flash is closed to new users).
+# `python manage.py check_gemini --list-models` shows what your key can use.
+GEMINI_MODEL = env_str("GEMINI_MODEL", "gemini-3.8-flash")
 GEMINI_TIMEOUT_SECONDS = int(os.getenv("GEMINI_TIMEOUT_SECONDS", "20"))
-# 0 disables "thinking" on Gemini 2.5 Flash for faster, cheaper replies. Leave
-# empty for models that do not support a thinking budget.
+# How much the model "thinks" before answering (less = faster, cheaper replies):
+# - Gemini 3 and newer use a level: minimal | low | medium | high (empty = model default)
+# - Gemini 2.x models use a token budget instead (0 = off, empty = model default)
+GEMINI_THINKING_LEVEL = env_str("GEMINI_THINKING_LEVEL", "low")
 GEMINI_THINKING_BUDGET = os.getenv("GEMINI_THINKING_BUDGET", "0")
 
 # --------------------------------------------------------------------------- #

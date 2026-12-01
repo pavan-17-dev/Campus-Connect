@@ -28,7 +28,11 @@ class Command(BaseCommand):
         masked = f"{key[:4]}…{key[-4:]}" if len(key) > 10 else "(very short – probably incomplete)"
         self.stdout.write(f"Key:     {masked} ({len(key)} characters)")
         self.stdout.write(f"Model:   {settings.GEMINI_MODEL}")
-        self.stdout.write(f"Timeout: {settings.GEMINI_TIMEOUT_SECONDS}s   Thinking budget: {settings.GEMINI_THINKING_BUDGET!r}")
+        thinking = gemini._thinking_config()
+        thinking_text = "model default" if thinking is None else (
+            f"level {thinking.thinking_level.value.lower()}" if thinking.thinking_level else f"budget {thinking.thinking_budget}"
+        )
+        self.stdout.write(f"Timeout: {settings.GEMINI_TIMEOUT_SECONDS}s   Thinking: {thinking_text}")
         if key != key.strip() or key.startswith(("'", '"')):
             self.stdout.write(self.style.WARNING("The key has spaces or quotes around it – remove them in backend/.env."))
 
@@ -39,7 +43,7 @@ class Command(BaseCommand):
                 "Reply with exactly the word OK.",
                 system_instruction="You are a connectivity test.",
                 temperature=0,
-                max_output_tokens=20,
+                max_output_tokens=256,
             )
             self.stdout.write(self.style.SUCCESS(f"✅ Gemini works! It replied: {reply[:60]!r}"))
         except Exception as exc:  # noqa: BLE001 – we want to explain every failure

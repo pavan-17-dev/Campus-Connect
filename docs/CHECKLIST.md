@@ -66,7 +66,7 @@ Status of every requirement, checked against the code and the automated tests, n
 ## Testing
 | Requirement | Status | Notes |
 |---|---|---|
-| Backend tests | ✅ | 140 passing |
+| Backend tests | ✅ | 143 passing |
 | Frontend unit tests | ✅ | 26 passing |
 | 10-step integration workflow | ✅ | API test + Playwright browser test, both passing |
 | Responsive / navigation / forms in a browser | ✅ | 16 Playwright tests passing |

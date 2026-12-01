@@ -34,13 +34,28 @@ def _config(system_instruction, temperature, max_output_tokens, response_schema,
         "temperature": temperature,
         "max_output_tokens": max_output_tokens,
     }
-    budget = str(settings.GEMINI_THINKING_BUDGET).strip()
-    if use_thinking and budget not in ("", "none"):
-        kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=int(budget))
+    thinking = _thinking_config() if use_thinking else None
+    if thinking is not None:
+        kwargs["thinking_config"] = thinking
     if response_schema is not None:
         kwargs["response_mime_type"] = "application/json"
         kwargs["response_schema"] = response_schema
     return types.GenerateContentConfig(**kwargs)
+
+
+THINKING_LEVELS = {"MINIMAL", "LOW", "MEDIUM", "HIGH"}
+
+
+def _thinking_config():
+    """Gemini 2.x takes a thinking *budget* (tokens); Gemini 3+ takes a thinking *level*."""
+    model = settings.GEMINI_MODEL.lower().removeprefix("models/")
+    if model.startswith(("gemini-1", "gemini-2")):
+        budget = str(settings.GEMINI_THINKING_BUDGET).strip().lower()
+        if budget in ("", "none"):
+            return None
+        return types.ThinkingConfig(thinking_budget=int(budget))
+    level = str(getattr(settings, "GEMINI_THINKING_LEVEL", "")).strip().upper()
+    return types.ThinkingConfig(thinking_level=level) if level in THINKING_LEVELS else None
 
 
 def _scrub(text):
@@ -71,7 +86,8 @@ def describe_error(exc):
         elif exc.code == 429:
             fix = "Free-tier rate limit or quota reached. Wait a minute, or check usage in Google AI Studio."
         elif "thinking" in lower:
-            fix = "This model does not accept the thinking setting. Put GEMINI_THINKING_BUDGET= (empty) in backend/.env."
+            fix = ("This model does not accept the thinking setting. Put GEMINI_THINKING_LEVEL= and "
+                   "GEMINI_THINKING_BUDGET= (both empty) in backend/.env.")
         elif exc.code and exc.code >= 500:
             fix = "Google's service had a temporary problem. Try again in a few minutes."
         else:

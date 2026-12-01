@@ -212,3 +212,38 @@ class CheckGeminiCommandTests(APITestBase):
         output = self.run_command(fake_client(exc=httpx.ConnectError("blocked")), GEMINI_API_KEY="AIzaTESTTESTTEST1234")
         self.assertIn("network error", output)
         self.assertIn("firewall", output)
+
+
+class ThinkingConfigTests(APITestBase):
+    """Gemini 2.x takes a thinking budget, Gemini 3+ a thinking level."""
+
+    def config_for(self, **overrides):
+        from ai_features import gemini
+
+        with self.settings(**overrides):
+            return gemini._thinking_config()
+
+    def test_gemini_3_and_newer_use_a_level(self):
+        config = self.config_for(GEMINI_MODEL="gemini-3.8-flash", GEMINI_THINKING_LEVEL="low")
+        self.assertEqual(config.thinking_level.value, "LOW")
+        self.assertIsNone(config.thinking_budget)
+        self.assertEqual(self.config_for(GEMINI_MODEL="gemini-flash-latest", GEMINI_THINKING_LEVEL="minimal").thinking_level.value, "MINIMAL")
+        self.assertIsNone(self.config_for(GEMINI_MODEL="gemini-3.8-flash", GEMINI_THINKING_LEVEL=""))
+        self.assertIsNone(self.config_for(GEMINI_MODEL="gemini-3.8-flash", GEMINI_THINKING_LEVEL="banana"))
+
+    def test_gemini_2_uses_a_budget(self):
+        config = self.config_for(GEMINI_MODEL="gemini-2.5-flash", GEMINI_THINKING_BUDGET="0")
+        self.assertEqual(config.thinking_budget, 0)
+        self.assertIsNone(config.thinking_level)
+        self.assertIsNone(self.config_for(GEMINI_MODEL="models/gemini-2.5-pro", GEMINI_THINKING_BUDGET=""))
+
+    @override_settings(GEMINI_API_KEY="test-key", GEMINI_MODEL="gemini-3.8-flash", GEMINI_THINKING_LEVEL="low")
+    def test_request_sends_the_level_to_gemini_3(self):
+        self.login(make_user())
+        client = fake_client("A neat lamp.")
+        with mock.patch("ai_features.gemini._client", return_value=client):
+            self.assertEqual(self.client.post(GENERATE, VALID).status_code, 200)
+        config = client.models.generate_content.call_args.kwargs["config"]
+        self.assertEqual(client.models.generate_content.call_args.kwargs["model"], "gemini-3.8-flash")
+        self.assertEqual(config.thinking_config.thinking_level.value, "LOW")
+        self.assertGreaterEqual(config.max_output_tokens, 1024)

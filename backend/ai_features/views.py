@@ -38,7 +38,7 @@ class GenerateDescriptionView(APIView):
             description_prompt(serializer.validated_data),
             system_instruction=DESCRIPTION_SYSTEM_PROMPT,
             temperature=0.7,
-            max_output_tokens=600,
+            max_output_tokens=1024,  # roomy: on thinking models, thoughts share this allowance
         )
         return Response(
             {
@@ -129,7 +129,7 @@ class AssistantView(APIView):
             contents,
             system_instruction=ASSISTANT_SYSTEM_PROMPT,
             temperature=0.5,
-            max_output_tokens=500,
+            max_output_tokens=1024,
             response_schema=ASSISTANT_SCHEMA,
         )
         reply, ids = _parse_assistant(raw)

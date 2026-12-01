@@ -28,7 +28,7 @@ Every semester, college students spend large sums on textbooks, calculators, lab
 
 A Google Gemini integration helps sellers write clear product descriptions and answers shoppers' questions in a chat assistant. The API key never leaves the server.
 
-The system uses a React single-page application and a Django REST Framework API backed by PostgreSQL. It is secured with JWT authentication, role- and object-level permissions, rate limiting and server-side validation. It is covered by 182 automated tests, including the complete buyer–seller workflow in a real browser.
+The system uses a React single-page application and a Django REST Framework API backed by PostgreSQL. It is secured with JWT authentication, role- and object-level permissions, rate limiting and server-side validation. It is covered by 185 automated tests, including the complete buyer–seller workflow in a real browser.
 
 ---
 
@@ -179,7 +179,7 @@ Students (who act as buyers and sellers), administrators, and visitors (browse o
 | Performance | Fast lists | Pagination (12/page), database indexes, `select_related`/`prefetch_related` |
 | Maintainability | Organised code | Separate Django apps; React components, pages and services; service layer for business rules |
 | Portability | Runs anywhere | Environment-based settings; same code locally and on Render |
-| Testability | Automated tests | 140 backend + 26 frontend unit + 16 browser tests |
+| Testability | Automated tests | 143 backend + 26 frontend unit + 16 browser tests |
 
 ---
 
@@ -704,7 +704,7 @@ The REST API has **55 endpoints (66 operations)** under `/api/`. Interactive doc
 1. On the Sell (or Edit) page, the student enters the title, category and condition, and can jot rough notes in the description box.
 2. "Write with AI" sends these to `POST /api/ai/generate-description/`.
 3. The backend checks the student is logged in (and verified, if required) and within the rate limit. It validates the input: lengths, a known category and condition, no links or "ignore previous instructions" style text.
-4. `ai_features/gemini.py` calls Gemini (`gemini-2.5-flash` by default) with:
+4. `ai_features/gemini.py` calls Gemini (`gemini-3.8-flash` by default, configurable with `GEMINI_MODEL`; thinking level `low` for quick replies) with:
    - **System instructions:** write 70–140 words, honest, using only the facts given; no prices, contacts, links or emojis; mention campus pickup.
    - **User prompt:** the title, category, condition and the student's notes.
 5. The draft is placed in the description box with a notice saying **"Review and edit it so it is accurate before you publish."** Nothing is saved until the student presses Submit, so AI text is never published automatically.
@@ -727,12 +727,12 @@ The floating "Ask AI" chat sends the question (and up to the last 10 turns) to `
 ### 21.1 Test strategy
 | Level | Tool | Count | What it covers |
 |---|---|---|---|
-| Backend unit/API | Django test runner + DRF `APITestCase` on PostgreSQL | **140** | Every endpoint, permissions, validation, database constraints, transactions, concurrency, AI error handling |
+| Backend unit/API | Django test runner + DRF `APITestCase` on PostgreSQL | **143** | Every endpoint, permissions, validation, database constraints, transactions, concurrency, AI error handling |
 | Backend integration | `core/tests/test_workflow.py` | (included above) | The full 10-step workflow through the API with real JWT login |
 | Frontend unit | Vitest + React Testing Library | **26** | Validation, formatting, API normalisers, error parsing, LoginForm, ProductCard, FilterSidebar |
 | End-to-end | Playwright (Chromium) | **16** | 10-step workflow through the real UI, wishlist sync, editing, seller profile, contact, profile/password, email links, routes, admin access, phone layouts |
 
-All 182 tests pass. How to run them: [TESTING.md](TESTING.md).
+All 185 tests pass. How to run them: [TESTING.md](TESTING.md).
 
 ### 21.2 Representative test cases
 
@@ -858,7 +858,7 @@ Campus Connect meets its objectives. It provides a secure, verified, campus-only
 
 The React frontend gives a responsive, consistent experience across devices. The Django REST backend enforces every rule on the server: authentication, ownership, valid order transitions, private messaging and input validation. PostgreSQL constraints and row-level locking guarantee that an item can never be sold twice, even under simultaneous requests. The Google Gemini integration adds practical AI help (better listings and a shopping assistant) while keeping the API key secure and every AI output under the student's control.
 
-A test suite of 182 automated tests, including the complete buyer–seller workflow in a real browser, verifies the system and found and fixed real defects during development. The project is organised for GitHub submission and ready to deploy on Vercel and Render.
+A test suite of 185 automated tests, including the complete buyer–seller workflow in a real browser, verifies the system and found and fixed real defects during development. The project is organised for GitHub submission and ready to deploy on Vercel and Render.
 
 ---
 

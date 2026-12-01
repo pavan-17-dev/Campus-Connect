@@ -1,5 +1,9 @@
 import api, { USE_API } from '../api/axios';
 import { normalizeProduct } from '../api/normalize';
+
+// AI replies can take a while (and the server retries a busy model), so allow
+// longer than the normal 15 s request timeout. Keep below the server's 60 s limit.
+const AI_TIMEOUT_MS = 60000;
 import products from '../data/products';
 import categories from '../data/categories';
 import { formatPrice } from '../utils/format';
@@ -16,7 +20,7 @@ export const askAssistant = async (message, history = []) => {
     const { data } = await api.post('/ai/assistant/', {
       message,
       history: history.filter((m) => !m.error).map(({ role, text }) => ({ role, text })),
-    });
+    }, { timeout: AI_TIMEOUT_MS });
     return { reply: data.reply, products: data.products.map(normalizeProduct) };
   }
   await new Promise((r) => setTimeout(r, 900));
@@ -82,7 +86,7 @@ const localAssistant = (message) => {
  */
 export const generateDescription = async ({ name, category, condition, details }) => {
   if (USE_API) {
-    const { data } = await api.post('/ai/generate-description/', { title: name, category, condition, details });
+    const { data } = await api.post('/ai/generate-description/', { title: name, category, condition, details }, { timeout: AI_TIMEOUT_MS });
     return data.description;
   }
   await new Promise((r) => setTimeout(r, 900));

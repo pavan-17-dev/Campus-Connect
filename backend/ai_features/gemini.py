@@ -7,6 +7,7 @@ Thin wrapper around the official Google Gen AI SDK (google-genai).
   ai_features.exceptions, so views return a helpful JSON error instead of a 500.
 """
 import logging
+import time
 from functools import lru_cache
 
 import httpx
@@ -28,13 +29,13 @@ def _client(api_key, timeout_seconds):
     return genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=timeout_seconds * 1000))
 
 
-def _config(system_instruction, temperature, max_output_tokens, response_schema, use_thinking=True):
+def _config(system_instruction, temperature, max_output_tokens, response_schema, use_thinking=True, model=None):
     kwargs = {
         "system_instruction": system_instruction,
         "temperature": temperature,
         "max_output_tokens": max_output_tokens,
     }
-    thinking = _thinking_config() if use_thinking else None
+    thinking = _thinking_config(model) if use_thinking else None
     if thinking is not None:
         kwargs["thinking_config"] = thinking
     if response_schema is not None:
@@ -46,9 +47,9 @@ def _config(system_instruction, temperature, max_output_tokens, response_schema,
 THINKING_LEVELS = {"MINIMAL", "LOW", "MEDIUM", "HIGH"}
 
 
-def _thinking_config():
+def _thinking_config(model=None):
     """Gemini 2.x takes a thinking *budget* (tokens); Gemini 3+ takes a thinking *level*."""
-    model = settings.GEMINI_MODEL.lower().removeprefix("models/")
+    model = (model or settings.GEMINI_MODEL).lower().removeprefix("models/")
     if model.startswith(("gemini-1", "gemini-2")):
         budget = str(settings.GEMINI_THINKING_BUDGET).strip().lower()
         if budget in ("", "none"):
@@ -88,6 +89,9 @@ def describe_error(exc):
         elif "thinking" in lower:
             fix = ("This model does not accept the thinking setting. Put GEMINI_THINKING_LEVEL= and "
                    "GEMINI_THINKING_BUDGET= (both empty) in backend/.env.")
+        elif exc.code == 503:
+            fix = ("Google's servers for this model are overloaded right now (temporary). Try again shortly, or "
+                   "use another model: set GEMINI_MODEL or GEMINI_FALLBACK_MODELS in backend/.env.")
         elif exc.code and exc.code >= 500:
             fix = "Google's service had a temporary problem. Try again in a few minutes."
         else:
@@ -112,47 +116,101 @@ def _unavailable(exc):
     return AIServiceUnavailable(detail)
 
 
-def generate(contents, *, system_instruction, temperature=0.7, max_output_tokens=800, response_schema=None):
-    """Call Gemini and return the response text. Raises ai_features.exceptions.* on failure."""
+# Errors where trying another model makes sense: overloaded (503), quota for this
+# model (429), model not available (404), Google-side errors (500/502).
+FALLBACK_CODES = {404, 429, 500, 502, 503}
+# Errors worth waiting for and asking the *same* model again.
+RETRY_CODES = {500, 502, 503}
+
+
+def candidate_models():
+    """GEMINI_MODEL first, then GEMINI_FALLBACK_MODELS (no duplicates)."""
+    models = []
+    for name in [settings.GEMINI_MODEL, *getattr(settings, "GEMINI_FALLBACK_MODELS", [])]:
+        name = name.strip()
+        if name and name not in models:
+            models.append(name)
+    return models
+
+
+def generate_with_model(contents, *, system_instruction, temperature=0.7, max_output_tokens=800,
+                        response_schema=None, models=None):
+    """Like generate(), but also returns which model answered: (text, model)."""
     if not is_configured():
         raise AIServiceUnavailable("AI features are not configured on the server (GEMINI_API_KEY is missing).")
 
     client = _client(settings.GEMINI_API_KEY, settings.GEMINI_TIMEOUT_SECONDS)
+    models = models or candidate_models()
 
-    def call(use_thinking=True):
+    def call(model, use_thinking=True):
         return client.models.generate_content(
-            model=settings.GEMINI_MODEL,
+            model=model,
             contents=contents,
-            config=_config(system_instruction, temperature, max_output_tokens, response_schema, use_thinking),
+            config=_config(system_instruction, temperature, max_output_tokens, response_schema, use_thinking, model),
         )
 
-    try:
+    def call_with_thinking_retry(model):
         try:
-            response = call()
+            return call(model)
         except errors.APIError as exc:
-            # Some models reject a thinking budget – retry once without it instead of failing.
+            # Some models reject the thinking setting – retry once without it instead of failing.
             if exc.code == 400 and "thinking" in str(getattr(exc, "message", "")).lower():
-                logger.info("Gemini model %s rejected the thinking budget; retrying without it", settings.GEMINI_MODEL)
-                response = call(use_thinking=False)
-            else:
-                raise
-    except errors.APIError as exc:
-        reason, fix = describe_error(exc)
-        logger.warning("Gemini API error – %s | Fix: %s", reason, fix)
-        if exc.code == 429:
-            raise AIRateLimited()
-        if exc.code in (408, 504):
-            raise AITimeout()
-        raise _unavailable(exc)
-    except httpx.TimeoutException as exc:
-        logger.warning("Gemini request %s", describe_error(exc)[0])
-        raise AITimeout()
-    except httpx.HTTPError as exc:
-        reason, fix = describe_error(exc)
-        logger.warning("Gemini %s | Fix: %s", reason, fix)
-        raise _unavailable(exc)
+                logger.info("Gemini model %s rejected the thinking setting; retrying without it", model)
+                return call(model, use_thinking=False)
+            raise
 
-    text = (getattr(response, "text", None) or "").strip()
-    if not text:  # e.g. blocked by safety filters
-        raise AIEmptyResponse()
+    deadline = time.monotonic() + settings.GEMINI_MAX_WAIT_SECONDS
+
+    def call_with_retries(model):
+        """Busy model? Wait 2 s, 4 s, 8 s… and ask again (within the overall time limit)."""
+        for attempt in range(settings.GEMINI_RETRIES + 1):
+            try:
+                return call_with_thinking_retry(model)
+            except errors.APIError as exc:
+                delay = 2 ** (attempt + 1)
+                out_of_time = time.monotonic() + delay + settings.GEMINI_TIMEOUT_SECONDS / 2 > deadline
+                if exc.code not in RETRY_CODES or attempt == settings.GEMINI_RETRIES or out_of_time:
+                    raise
+                logger.info("Gemini model %s is busy (%s) – waiting %ss and trying again (%s/%s)",
+                            model, exc.code, delay, attempt + 1, settings.GEMINI_RETRIES)
+                time.sleep(delay)
+
+    for index, model in enumerate(models):
+        has_backup = index < len(models) - 1
+        try:
+            response = call_with_retries(model)
+        except errors.APIError as exc:
+            reason, fix = describe_error(exc)
+            if exc.code in FALLBACK_CODES and has_backup:
+                logger.warning("Gemini model %s failed (%s) – trying backup model %s", model, reason, models[index + 1])
+                continue
+            logger.warning("Gemini API error (%s) – %s | Fix: %s", model, reason, fix)
+            if exc.code == 429:
+                raise AIRateLimited()
+            if exc.code in (408, 504):
+                raise AITimeout()
+            raise _unavailable(exc)
+        except httpx.TimeoutException as exc:
+            # No fallback after a timeout: the student has already waited long enough.
+            logger.warning("Gemini request to %s %s", model, describe_error(exc)[0])
+            raise AITimeout()
+        except httpx.HTTPError as exc:
+            reason, fix = describe_error(exc)
+            logger.warning("Gemini %s | Fix: %s", reason, fix)
+            raise _unavailable(exc)
+
+        text = (getattr(response, "text", None) or "").strip()
+        if not text:  # e.g. blocked by safety filters
+            raise AIEmptyResponse()
+        if index:
+            logger.info("Gemini answered with backup model %s", model)
+        return text, model
+
+
+def generate(contents, *, system_instruction, temperature=0.7, max_output_tokens=800, response_schema=None):
+    """Call Gemini and return the response text. Raises ai_features.exceptions.* on failure."""
+    text, _model = generate_with_model(
+        contents, system_instruction=system_instruction, temperature=temperature,
+        max_output_tokens=max_output_tokens, response_schema=response_schema,
+    )
     return text

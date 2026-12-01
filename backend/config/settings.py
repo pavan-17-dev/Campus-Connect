@@ -274,6 +274,14 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 # Google retires older models (gemini-2.5-flash is closed to new users).
 # `python manage.py check_gemini --list-models` shows what your key can use.
 GEMINI_MODEL = env_str("GEMINI_MODEL", "gemini-3.8-flash")
+# Tried in order when the main model is overloaded, over quota or unavailable.
+# Empty (GEMINI_FALLBACK_MODELS=) = only ever use GEMINI_MODEL.
+GEMINI_FALLBACK_MODELS = env_list("GEMINI_FALLBACK_MODELS", "gemini-3.5-flash,gemini-3.1-flash-lite")
+# When a model is busy (503) or has a server error, wait and try the same model again:
+# after 2 s, then 4 s, 8 s … up to GEMINI_RETRIES times, never longer than GEMINI_MAX_WAIT_SECONDS
+# in total (keep it under the 60 s web-server timeout).
+GEMINI_RETRIES = int(env_str("GEMINI_RETRIES", "2"))
+GEMINI_MAX_WAIT_SECONDS = int(env_str("GEMINI_MAX_WAIT_SECONDS", "45"))
 GEMINI_TIMEOUT_SECONDS = int(os.getenv("GEMINI_TIMEOUT_SECONDS", "20"))
 # How much the model "thinks" before answering (less = faster, cheaper replies):
 # - Gemini 3 and newer use a level: minimal | low | medium | high (empty = model default)

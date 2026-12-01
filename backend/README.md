@@ -143,6 +143,9 @@ When Django serves the built frontend (`frontend/dist`), every address that isn'
 | `CORS_ALLOWED_ORIGIN_REGEXES` | – | e.g. Vercel preview URLs |
 | `GEMINI_API_KEY` | – | Without it AI endpoints answer `503` with a friendly message |
 | `GEMINI_MODEL` | `gemini-3.8-flash` | Any Gemini text model your key can use (`python manage.py check_gemini --list-models`). Google retires old models; `gemini-2.5-flash` is closed to new users |
+| `GEMINI_FALLBACK_MODELS` | `gemini-3.5-flash,gemini-3.1-flash-lite` | Backup models tried automatically when the main one is overloaded (503), over quota (429) or unavailable (404). Leave empty (`GEMINI_FALLBACK_MODELS=`) to only use `GEMINI_MODEL` |
+| `GEMINI_RETRIES` | `2` | When a model is busy (503) or has a server error, wait 2 s, 4 s, … and ask the same model again this many times |
+| `GEMINI_MAX_WAIT_SECONDS` | `45` | Overall time limit for one AI request including retries (keep under the 60 s server timeout) |
 | `GEMINI_THINKING_LEVEL` | `low` | Gemini 3+: `minimal`, `low`, `medium` or `high` (empty = model default). Lower is faster |
 | `GEMINI_THINKING_BUDGET` | `0` | Gemini 2.x only: thinking tokens (0 = off) |
 | `GEMINI_TIMEOUT_SECONDS` | `20` | Request timeout |
@@ -317,11 +320,11 @@ Inputs are validated before reaching Gemini (length limits, no links or prompt-i
 ```bash
 cd backend
 source .venv/bin/activate
-python manage.py test                     # all 143 tests
+python manage.py test                     # all 152 tests
 python manage.py test orders              # one app
 python manage.py test core.tests.test_workflow -v 2   # the 10-step marketplace workflow
 ```
-The 143 tests cover authentication and verification, profiles, products and images, search and filters, the order lifecycle and **concurrent orders** (PostgreSQL row locking), messaging privacy, notifications, the wishlist, the AI endpoints (Gemini is mocked, so no key is needed), database constraints and transactions, and the full register-to-completed-order workflow. They run against PostgreSQL using `DATABASE_URL` (the user needs `CREATEDB`).
+The 152 tests cover authentication and verification, profiles, products and images, search and filters, the order lifecycle and **concurrent orders** (PostgreSQL row locking), messaging privacy, notifications, the wishlist, the AI endpoints (Gemini is mocked, so no key is needed), database constraints and transactions, and the full register-to-completed-order workflow. They run against PostgreSQL using `DATABASE_URL` (the user needs `CREATEDB`).
 
 Frontend unit tests and Playwright browser tests: see [docs/TESTING.md](../docs/TESTING.md).
 

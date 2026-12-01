@@ -1,5 +1,6 @@
 import json
 from types import SimpleNamespace
+from unittest import addModuleCleanup as unittest_addModuleCleanup
 from unittest import mock
 
 import httpx
@@ -9,6 +10,13 @@ from google.genai import errors
 from rest_framework.throttling import SimpleRateThrottle
 
 from core.testing import APITestBase, make_product, make_user
+
+
+def setUpModule():
+    # Retries wait with time.sleep – never really wait in tests.
+    patcher = mock.patch("ai_features.gemini.time.sleep")
+    patcher.start()
+    unittest_addModuleCleanup(patcher.stop)
 from products.models import Product
 
 GENERATE = reverse("ai-generate-description")
@@ -249,7 +257,7 @@ class ThinkingConfigTests(APITestBase):
         self.assertGreaterEqual(config.max_output_tokens, 1024)
 
 
-@override_settings(GEMINI_API_KEY="test-key", GEMINI_MODEL="gemini-3.8-flash",
+@override_settings(GEMINI_API_KEY="test-key", GEMINI_MODEL="gemini-3.8-flash", GEMINI_RETRIES=0,
                    GEMINI_FALLBACK_MODELS=["gemini-3.5-flash", "gemini-2.5-flash"])
 class FallbackModelTests(APITestBase):
     BUSY = errors.APIError(503, {"error": {"message": "This model is currently experiencing high demand.", "status": "UNAVAILABLE"}})
@@ -310,3 +318,53 @@ class FallbackModelTests(APITestBase):
             call_command("check_gemini", "--model", "gemini-3.1-flash-lite", stdout=out)
         self.assertIn("gemini-3.1-flash-lite replied", out.getvalue())
         self.assertEqual(generate.call_args.kwargs["model"], "gemini-3.1-flash-lite")
+
+
+@override_settings(GEMINI_API_KEY="test-key", GEMINI_MODEL="gemini-3.8-flash", GEMINI_FALLBACK_MODELS=[],
+                   GEMINI_RETRIES=3, GEMINI_MAX_WAIT_SECONDS=45, GEMINI_TIMEOUT_SECONDS=20)
+class RetrySameModelTests(APITestBase):
+    """Staying on one model: when it's busy, wait and ask it again."""
+
+    BUSY = FallbackModelTests.BUSY
+
+    def setUp(self):
+        super().setUp()
+        self.login(make_user())
+
+    def post_with(self, side_effect):
+        generate = mock.Mock(side_effect=side_effect)
+        client = SimpleNamespace(models=SimpleNamespace(generate_content=generate))
+        clock = {"now": 1000.0, "waits": []}
+
+        def sleep(seconds):  # a fake clock: waiting moves time forward instantly
+            clock["waits"].append(seconds)
+            clock["now"] += seconds
+
+        fake_time = SimpleNamespace(monotonic=lambda: clock["now"], sleep=sleep)
+        with mock.patch("ai_features.gemini._client", return_value=client), \
+                mock.patch("ai_features.gemini.time", fake_time):
+            res = self.client.post(GENERATE, VALID)
+        return res, [c.kwargs["model"] for c in generate.call_args_list], clock["waits"]
+
+    def test_waits_and_retries_the_same_model_until_it_answers(self):
+        res, models, waits = self.post_with([self.BUSY, self.BUSY, SimpleNamespace(text="Lamp description.")])
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(models, ["gemini-3.8-flash"] * 3)
+        self.assertEqual(waits, [2, 4])
+
+    def test_gives_up_after_the_retries(self):
+        res, models, waits = self.post_with([self.BUSY] * 4)
+        self.assertEqual(res.status_code, 503)
+        self.assertEqual(len(models), 4)
+        self.assertEqual(waits, [2, 4, 8])
+
+    def test_never_waits_beyond_the_time_limit(self):
+        with self.settings(GEMINI_MAX_WAIT_SECONDS=15):  # 2 s wait + 10 s for the next try fits; 4 s more doesn't
+            res, models, waits = self.post_with([self.BUSY] * 4)
+        self.assertEqual(res.status_code, 503)
+        self.assertEqual(waits, [2])
+
+    def test_does_not_retry_errors_that_waiting_cannot_fix(self):
+        bad_key = errors.APIError(400, {"error": {"message": "API key not valid", "status": "INVALID_ARGUMENT"}})
+        res, models, waits = self.post_with([bad_key])
+        self.assertEqual((res.status_code, len(models), waits), (503, 1, []))

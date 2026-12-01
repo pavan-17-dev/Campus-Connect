@@ -7,6 +7,7 @@ Thin wrapper around the official Google Gen AI SDK (google-genai).
   ai_features.exceptions, so views return a helpful JSON error instead of a 500.
 """
 import logging
+import time
 from functools import lru_cache
 
 import httpx
@@ -118,6 +119,8 @@ def _unavailable(exc):
 # Errors where trying another model makes sense: overloaded (503), quota for this
 # model (429), model not available (404), Google-side errors (500/502).
 FALLBACK_CODES = {404, 429, 500, 502, 503}
+# Errors worth waiting for and asking the *same* model again.
+RETRY_CODES = {500, 502, 503}
 
 
 def candidate_models():
@@ -156,10 +159,26 @@ def generate_with_model(contents, *, system_instruction, temperature=0.7, max_ou
                 return call(model, use_thinking=False)
             raise
 
+    deadline = time.monotonic() + settings.GEMINI_MAX_WAIT_SECONDS
+
+    def call_with_retries(model):
+        """Busy model? Wait 2 s, 4 s, 8 s… and ask again (within the overall time limit)."""
+        for attempt in range(settings.GEMINI_RETRIES + 1):
+            try:
+                return call_with_thinking_retry(model)
+            except errors.APIError as exc:
+                delay = 2 ** (attempt + 1)
+                out_of_time = time.monotonic() + delay + settings.GEMINI_TIMEOUT_SECONDS / 2 > deadline
+                if exc.code not in RETRY_CODES or attempt == settings.GEMINI_RETRIES or out_of_time:
+                    raise
+                logger.info("Gemini model %s is busy (%s) – waiting %ss and trying again (%s/%s)",
+                            model, exc.code, delay, attempt + 1, settings.GEMINI_RETRIES)
+                time.sleep(delay)
+
     for index, model in enumerate(models):
         has_backup = index < len(models) - 1
         try:
-            response = call_with_thinking_retry(model)
+            response = call_with_retries(model)
         except errors.APIError as exc:
             reason, fix = describe_error(exc)
             if exc.code in FALLBACK_CODES and has_backup:

@@ -37,6 +37,8 @@ class Command(BaseCommand):
             f"level {thinking.thinking_level.value.lower()}" if thinking.thinking_level else f"budget {thinking.thinking_budget}"
         )
         self.stdout.write(f"Timeout: {settings.GEMINI_TIMEOUT_SECONDS}s   Thinking: {thinking_text}")
+        self.stdout.write(f"If busy: retry up to {settings.GEMINI_RETRIES}× (waiting 2 s, 4 s, …), "
+                          f"at most {settings.GEMINI_MAX_WAIT_SECONDS}s in total")
         if key != key.strip() or key.startswith(("'", '"')):
             self.stdout.write(self.style.WARNING("The key has spaces or quotes around it – remove them in backend/.env."))
 

@@ -247,3 +247,66 @@ class ThinkingConfigTests(APITestBase):
         self.assertEqual(client.models.generate_content.call_args.kwargs["model"], "gemini-3.8-flash")
         self.assertEqual(config.thinking_config.thinking_level.value, "LOW")
         self.assertGreaterEqual(config.max_output_tokens, 1024)
+
+
+@override_settings(GEMINI_API_KEY="test-key", GEMINI_MODEL="gemini-3.8-flash",
+                   GEMINI_FALLBACK_MODELS=["gemini-3.5-flash", "gemini-2.5-flash"])
+class FallbackModelTests(APITestBase):
+    BUSY = errors.APIError(503, {"error": {"message": "This model is currently experiencing high demand.", "status": "UNAVAILABLE"}})
+
+    def setUp(self):
+        super().setUp()
+        self.login(make_user())
+
+    def post_with(self, side_effect):
+        generate = mock.Mock(side_effect=side_effect)
+        client = SimpleNamespace(models=SimpleNamespace(generate_content=generate))
+        with mock.patch("ai_features.gemini._client", return_value=client):
+            res = self.client.post(GENERATE, VALID)
+        return res, [c.kwargs["model"] for c in generate.call_args_list], generate
+
+    def test_busy_main_model_falls_back_to_the_next_one(self):
+        res, models, _ = self.post_with([self.BUSY, SimpleNamespace(text="Lamp description.")])
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(models, ["gemini-3.8-flash", "gemini-3.5-flash"])
+
+    def test_each_model_gets_its_own_thinking_setting(self):
+        res, models, generate = self.post_with([self.BUSY, self.BUSY, SimpleNamespace(text="ok")])
+        self.assertEqual(models, ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-2.5-flash"])
+        configs = [c.kwargs["config"].thinking_config for c in generate.call_args_list]
+        self.assertEqual(configs[0].thinking_level.value, "LOW")      # Gemini 3: level
+        self.assertEqual(configs[2].thinking_budget, 0)               # Gemini 2: budget
+        self.assertEqual(res.status_code, 200)
+
+    def test_all_models_busy(self):
+        res, models, _ = self.post_with([self.BUSY] * 3)
+        self.assertEqual(res.status_code, 503)
+        self.assertEqual(len(models), 3)
+
+    def test_no_fallback_for_a_bad_key_or_a_timeout(self):
+        bad_key = errors.APIError(400, {"error": {"message": "API key not valid", "status": "INVALID_ARGUMENT"}})
+        res, models, _ = self.post_with([bad_key])
+        self.assertEqual((res.status_code, len(models)), (503, 1))
+        res, models, _ = self.post_with([httpx.ReadTimeout("slow")])
+        self.assertEqual((res.status_code, len(models)), (504, 1))
+
+    def test_check_gemini_reports_the_backup_and_can_test_one_model(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        out = StringIO()
+        client = SimpleNamespace(models=SimpleNamespace(generate_content=mock.Mock(side_effect=[self.BUSY, SimpleNamespace(text="OK")])))
+        with mock.patch("ai_features.gemini._client", return_value=client):
+            call_command("check_gemini", stdout=out)
+        output = out.getvalue()
+        self.assertIn("Backups: gemini-3.5-flash, gemini-2.5-flash", output)
+        self.assertIn("gemini-3.5-flash replied", output)
+        self.assertIn("backup gemini-3.5-flash answered", output)
+
+        out = StringIO()
+        generate = mock.Mock(return_value=SimpleNamespace(text="OK"))
+        with mock.patch("ai_features.gemini._client", return_value=SimpleNamespace(models=SimpleNamespace(generate_content=generate))):
+            call_command("check_gemini", "--model", "gemini-3.1-flash-lite", stdout=out)
+        self.assertIn("gemini-3.1-flash-lite replied", out.getvalue())
+        self.assertEqual(generate.call_args.kwargs["model"], "gemini-3.1-flash-lite")

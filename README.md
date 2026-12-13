@@ -94,7 +94,7 @@ You can still run the two servers separately: `python manage.py runserver` in `b
 ## Tests
 
 ```bash
-npm test             # 189 backend tests (PostgreSQL) + 36 frontend unit tests
+npm test             # 193 backend tests (PostgreSQL) + 36 frontend unit tests
 ```
 ```bash
 npm run test:e2e     # 19 browser tests (keep `npm run dev` running in another terminal; see docs/TESTING.md)
@@ -134,6 +134,6 @@ The Gemini API key lives only in the backend (`GEMINI_API_KEY`). Never put it in
 
 ## Deployment
 
-- **Backend → Render:** use the included [`render.yaml`](render.yaml) Blueprint (PostgreSQL + web service + persistent disk for images). Step-by-step instructions: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+- **Backend → Render:** use the included [`render.yaml`](render.yaml) Blueprint (PostgreSQL + web service on the free plan; it also creates your admin login and the demo data). Step-by-step instructions: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 - **Frontend → Vercel:** set the root directory to `frontend` and the framework to Vite. Add `VITE_API_BASE_URL=https://<your-render-service>.onrender.com/api`. `vercel.json` adds the SPA rewrite so deep links work.
 - Add the Vercel URL to the backend's `CORS_ALLOWED_ORIGINS`.

@@ -186,3 +186,39 @@ class AdminVerificationActionTests(APITestBase):
         browser.post(changelist, {"action": "mark_email_verified", "_selected_action": [student.pk]})
         student.refresh_from_db()
         self.assertTrue(student.is_email_verified)
+
+
+
+class EnsureAdminCommandTests(APITestBase):
+    def run_command(self, **env):
+        import os
+
+        clean = {k: v for k, v in os.environ.items() if k not in ("ADMIN_EMAIL", "ADMIN_PASSWORD", "ADMIN_NAME")}
+        out = io.StringIO()
+        with mock.patch.dict("os.environ", {**clean, **env}, clear=True):
+            call_command("ensure_admin", stdout=out)
+        return out.getvalue()
+
+    def test_creates_admin_once(self):
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+        out = self.run_command(ADMIN_EMAIL="Head@Campus.ac.in", ADMIN_PASSWORD="Str0ng-Admin#2026")
+        self.assertIn("created", out)
+        admin = User.objects.get(email="head@campus.ac.in")
+        self.assertTrue(admin.is_superuser and admin.is_staff and admin.is_email_verified)
+        self.assertTrue(admin.check_password("Str0ng-Admin#2026"))
+        # A later deploy changes nothing, even with a different password.
+        out = self.run_command(ADMIN_EMAIL="head@campus.ac.in", ADMIN_PASSWORD="Another-Pass#2026")
+        self.assertIn("already exists", out)
+        self.assertTrue(User.objects.get(email="head@campus.ac.in").check_password("Str0ng-Admin#2026"))
+
+    def test_skips_without_settings_and_rejects_bad_ones(self):
+        from django.contrib.auth import get_user_model
+
+        self.assertIn("no admin was created", self.run_command())
+        with self.assertRaisesMessage(CommandError, "both"):
+            self.run_command(ADMIN_EMAIL="head@campus.ac.in")
+        with self.assertRaisesMessage(CommandError, "too weak"):
+            self.run_command(ADMIN_EMAIL="head@campus.ac.in", ADMIN_PASSWORD="12345678")
+        self.assertFalse(get_user_model().objects.filter(email="head@campus.ac.in").exists())

@@ -179,6 +179,8 @@ When Django serves the built frontend (`frontend/dist`), every address that isn'
 | `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | `30` / `7` | Token lifetimes |
 | `THROTTLE_AUTH` / `THROTTLE_AI` / `THROTTLE_AI_DAILY` / `THROTTLE_MESSAGES` / `THROTTLE_CONTACT` | `10/min` / `10/min` / `100/day` / `30/min` / `5/hour` | Rate limits |
 | `MEDIA_ROOT` | `backend/media` | Where uploaded images are stored |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | (empty) | Deployment only: `build.sh` runs `ensure_admin`, which creates this admin account if it doesn't exist (never changes an existing one) |
+| `SEED_DEMO_DATA` | `False` | Deployment only: `True` makes `build.sh` load the demo data on every deploy (existing rows are skipped) |
 | `SERVE_MEDIA` | same as `DEBUG` | Let Django serve uploaded images |
 | `MAX_IMAGE_SIZE_MB` / `MAX_IMAGES_PER_PRODUCT` | `5` / `5` | Upload limits |
 | `FRONTEND_URL` | `http://localhost:5173` | Address of the React app used in email links (`npm start` sets `http://localhost:8000` itself; deployed: your Vercel URL) |
@@ -354,11 +356,11 @@ Inputs are validated before reaching Gemini (length limits, no links or prompt-i
 ```bash
 cd backend
 source .venv/bin/activate
-python manage.py test                     # all 189 tests
+python manage.py test                     # all 193 tests
 python manage.py test orders              # one app
 python manage.py test core.tests.test_workflow -v 2   # the 10-step marketplace workflow
 ```
-The 189 tests cover authentication and email verification (including the HTML email and the admin commands), profiles, products and images, search, spelling correction, related items and filters, multi-unit stock, the order lifecycle and **concurrent orders** (PostgreSQL row locking), messaging privacy, notifications, the wishlist, the AI endpoints (Gemini is mocked, so no key is needed), database constraints and transactions, and the full register-to-completed-order workflow. They run against PostgreSQL using `DATABASE_URL` (the user needs `CREATEDB`).
+The 193 tests cover authentication and email verification (including the HTML email and the admin commands), profiles, products and images, search, spelling correction, related items and filters, multi-unit stock, the order lifecycle and **concurrent orders** (PostgreSQL row locking), messaging privacy, notifications, the wishlist, the AI endpoints (Gemini is mocked, so no key is needed), database constraints and transactions, and the full register-to-completed-order workflow. They run against PostgreSQL using `DATABASE_URL` (the user needs `CREATEDB`).
 
 Frontend unit tests and Playwright browser tests: see [docs/TESTING.md](../docs/TESTING.md).
 
@@ -366,28 +368,24 @@ Frontend unit tests and Playwright browser tests: see [docs/TESTING.md](../docs/
 
 ## Deploying to Render
 
-This repository includes a [`render.yaml`](../render.yaml) Blueprint that creates the PostgreSQL database and the web service.
+This repository includes a [`render.yaml`](../render.yaml) Blueprint that creates the PostgreSQL database and the web service, both on Render's **free** plan. Full step-by-step guide: [docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md).
 
 1. Push the repository to GitHub.
 2. In Render: **New → Blueprint**, then select the repository.
 3. Enter the values Render asks for:
+   - `ADMIN_EMAIL`, `ADMIN_PASSWORD`: your admin login, created on the first deploy
    - `GEMINI_API_KEY`: from Google AI Studio
    - `CORS_ALLOWED_ORIGINS`: your Vercel URL, e.g. `https://campus-connect.vercel.app`
    - `FRONTEND_URL`: the same Vercel URL
+   - `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`: optional, for real verification emails
 4. Deploy. On each deploy Render runs:
-   - **Build:** `./build.sh` (installs requirements, `collectstatic`)
-   - **Pre-deploy:** `python manage.py migrate --no-input`
+   - **Build:** `./build.sh`: installs requirements, `collectstatic`, `migrate`, `ensure_admin` (creates the admin if missing), `seed_demo_data` (when `SEED_DEMO_DATA=True`) and `repair_media` (recreates demo photos)
    - **Start:** `gunicorn config.wsgi:application`
-   - **Health check:** `/api/health/`
-5. Create an admin from the service's **Shell** tab:
-   ```bash
-   python manage.py createsuperuser
-   ```
-   Optionally load demo data with `python manage.py seed_demo_data`.
+   - **Health check:** `/api/health/`, answered by `core.middleware.HealthCheckMiddleware` before the host and HTTPS checks, because Render calls it directly
 
-**Uploaded images:** Render's normal filesystem is wiped on every deploy. The Blueprint attaches a 1 GB **persistent disk** at `/var/data` and sets `MEDIA_ROOT=/var/data/media`. Persistent disks need a paid instance type (the Blueprint uses `starter`). On the free instance type, remove the `disk` block; the app still works, but uploaded images disappear on each redeploy.
+**Uploaded images:** on the free plan the filesystem is wiped on every deploy, so photos students upload disappear (demo photos are recreated by the build). To keep them, switch to the paid `starter` instance type, attach a persistent disk at `/var/data` and set `MEDIA_ROOT=/var/data/media`; the build then leaves photos alone, and you load the demo data once from the Shell.
 
-**Manual setup (without the Blueprint):** create a PostgreSQL database and a Python web service with root directory `backend`, then use the build, pre-deploy and start commands above. Set `DATABASE_URL` (the internal connection string), `SECRET_KEY`, `DEBUG=False`, `CORS_ALLOWED_ORIGINS`, `GEMINI_API_KEY`, `MEDIA_ROOT` and `SERVE_MEDIA=True`.
+**Manual setup (without the Blueprint):** create a PostgreSQL database and a Python web service with root directory `backend`, build command `./build.sh` and the start command above. Set `DATABASE_URL` (the internal connection string), `SECRET_KEY`, `DEBUG=False`, `SERVE_MEDIA=True`, `SEED_DEMO_DATA=True`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `CORS_ALLOWED_ORIGINS`, `FRONTEND_URL` and `GEMINI_API_KEY`.
 
 ### Frontend on Vercel
 Set the project root to `frontend`, then add these environment variables:

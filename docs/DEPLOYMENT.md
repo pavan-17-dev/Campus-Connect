@@ -14,34 +14,46 @@ The **backend + database run on Render** and the **frontend runs on Vercel**. Yo
 
 ## Step 1: Backend and database on Render
 
-### Option A: Blueprint (recommended, paid "starter" web service)
-1. In Render: **New → Blueprint**, then pick the repository. Render reads [`render.yaml`](../render.yaml) and creates:
+### Option A: Blueprint (recommended, free)
+1. In Render: **New → Blueprint**. Connect GitHub if asked, pick the `Campus-Connect` repository and the `main` branch, and give the Blueprint a name (e.g. `campus-connect`).
+2. Render reads [`render.yaml`](../render.yaml) and shows what it will create, both on the **free** plan in Singapore:
    - `campus-connect-db`: a PostgreSQL database
-   - `campus-connect-api`: the Django web service, with a 1 GB disk for uploaded images
-2. Render asks for the values marked `sync: false`:
+   - `campus-connect-api`: the Django web service
+3. Fill in the values it asks for:
    | Variable | Value |
    |---|---|
+   | `ADMIN_EMAIL` | the email you will use to log in as administrator |
+   | `ADMIN_PASSWORD` | a strong password: at least 8 characters, not only numbers, not a common word |
    | `GEMINI_API_KEY` | your key from Google AI Studio |
-   | `CORS_ALLOWED_ORIGINS` | your Vercel URL, e.g. `https://campus-connect.vercel.app` (if you don't have it yet, enter `http://localhost:5173` and update it in step 3) |
-   | `FRONTEND_URL` | the same Vercel URL (used in email links) |
-   | `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | your SMTP server and login, so verification emails are sent (see Step 4). Leave empty to add later |
-3. Click **Apply**. On every deploy Render runs:
-   - Build: `./build.sh` (installs requirements, `collectstatic`)
-   - Pre-deploy: `python manage.py migrate --no-input` (creates and updates tables)
-   - Start: `gunicorn config.wsgi:application`
-   - Health check: `GET /api/health/` → `{"status": "ok", "database": "ok"}`
+   | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` for now; you change it to your Vercel URL in Step 3 |
+   | `FRONTEND_URL` | `http://localhost:5173` for now; changed in Step 3 |
+   | `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | leave empty for now (see Step 4) |
+4. Click **Deploy Blueprint**. The first deploy takes 5–10 minutes. Every deploy runs `./build.sh`, which:
+   - installs the requirements and collects static files;
+   - creates and updates the database tables (`migrate`);
+   - creates your admin login from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (only if it doesn't exist yet);
+   - adds the demo students and listings (`SEED_DEMO_DATA=True`; anything that already exists is skipped);
+   - restores the demo photos, which the free plan deletes on every deploy.
 
-### Option B: Free instance (for a demo)
-Free web services can't have a persistent disk or a pre-deploy command. Create the services by hand:
-1. **New → PostgreSQL**, name `campus-connect-db`, plan Free. Copy its **Internal Database URL**.
+   The start command is `gunicorn`, and Render checks `GET /api/health/` before switching to the new version.
+5. When the service says **Live**, open `https://<your-api>.onrender.com/api/health/` (the address is at the top of the service page). It should show `{"status": "ok", "database": "ok"}`.
+
+**Free plan limitations:**
+- Uploaded photos are deleted whenever the service restarts or redeploys (the demo photos are recreated automatically).
+- The service sleeps after about 15 minutes without visitors, so the first request can take 30–60 s.
+- Free databases expire after a limited period, and a workspace can only have one free database (check Render's pricing page).
+
+### Option B: Create the services by hand
+Use this if the Blueprint doesn't work for you.
+1. **New → PostgreSQL**, name `campus-connect-db`, region Singapore, plan Free. Copy its **Internal Database URL**.
 2. **New → Web Service**, choose the repository:
-   - Root directory: `backend`
-   - Runtime: Python
-   - Build command: `./build.sh && python manage.py migrate --no-input && python manage.py seed_demo_data && python manage.py repair_media`
-     - `seed_demo_data` adds the demo students and listings. It skips anything that already exists, so it is safe on every deploy. Leave it out if you don't want demo data.
-     - `repair_media` recreates the demo photos, because the free plan deletes files on every deploy. Photos that students upload are still lost (see the limitations below).
-   - Start command: `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`
-   - Health check path: `/api/health/`
+   - Region: the same as the database
+   - Root Directory: `backend`
+   - Language: Python 3
+   - Build Command: `./build.sh`
+   - Start Command: `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`
+   - Instance Type: Free
+   - Health Check Path (under Advanced): `/api/health/`
 3. Environment variables:
    ```
    PYTHON_VERSION=3.13.1
@@ -49,36 +61,30 @@ Free web services can't have a persistent disk or a pre-deploy command. Create t
    SECRET_KEY=<long random string>
    DEBUG=False
    SERVE_MEDIA=True
+   SEED_DEMO_DATA=True
+   ADMIN_EMAIL=<your admin email>
+   ADMIN_PASSWORD=<strong password>
    GEMINI_API_KEY=<your key>
-   CORS_ALLOWED_ORIGINS=https://<your-app>.vercel.app
-   FRONTEND_URL=https://<your-app>.vercel.app
-   # Email verification is on by default; see Step 4 for the email settings
-   EMAIL_HOST=smtp.gmail.com
-   EMAIL_HOST_USER=<your Gmail address>
-   EMAIL_HOST_PASSWORD=<16-letter Gmail app password>
+   CORS_ALLOWED_ORIGINS=http://localhost:5173
+   FRONTEND_URL=http://localhost:5173
    ```
    Generate a secret key locally with:
    ```bash
    python -c "import secrets; print(secrets.token_urlsafe(50))"
    ```
 
-**Free plan limitations:**
-- Uploaded photos are deleted whenever the service restarts or redeploys.
-- The service sleeps after inactivity, so the first request can take ~30 s.
-- Free databases expire after a limited period (check Render's pricing page).
+### Keeping uploaded photos (paid)
+Switch the web service to the **Starter** instance type, add a **Disk** (mount path `/var/data`, 1 GB) and the variable `MEDIA_ROOT=/var/data/media`. A disk isn't attached during builds, so with `MEDIA_ROOT` set the build stops writing photos: load the demo data once from the service's **Shell** with `python manage.py seed_demo_data`.
 
-### After the first deploy
-**Paid plan:** open the web service → **Shell** and run:
-```bash
-python manage.py createsuperuser             # your admin login
-python manage.py seed_demo_data              # optional demo data (password CampusDemo@2026)
-```
-**Free plan:** there is no Shell, and the build command above already adds the demo data. Create your admin login from your own computer instead, in `backend/` with the virtual environment active, after pointing it at the Render database (Render → database → **External Database URL**). In PowerShell:
-```powershell
-$env:DATABASE_URL="<External Database URL>"
-python manage.py createsuperuser
-```
-Don't use `--with-admin` on a live site: that admin's password is written in the README.
+### Admin login and other commands
+- The admin account is created on the first deploy. Changing `ADMIN_PASSWORD` later does **not** change it; change the password in the Django admin (`/admin/`) instead.
+- Don't use `seed_demo_data --with-admin` on a live site: that admin's password is written in the README.
+- To run any other `manage.py` command against the live database from your computer (the free plan has no Shell), in `backend/` with the virtual environment active, in PowerShell:
+  ```powershell
+  $env:DATABASE_URL="<External Database URL from the database page>"
+  python manage.py verify_student student@college.ac.in
+  ```
+  Close that PowerShell window afterwards, so your local app goes back to your local database.
 
 The first `migrate` also enables PostgreSQL's `pg_trgm` extension, which search uses to find related items. Render's PostgreSQL allows it. If the database user may not enable extensions, the migration prints a note and search falls back to a slower method.
 Check it works: open `https://<your-api>.onrender.com/api/health/` and `https://<your-api>.onrender.com/api/docs/`.
@@ -122,7 +128,7 @@ Check it works: open `https://<your-api>.onrender.com/api/health/` and `https://
 
 ## Step 4: Email verification
 
-New students must open the link in their verification email before they can sell, buy or message (`REQUIRE_EMAIL_VERIFICATION=True` is the default). Without email settings, emails are only printed in the Render log, so students never receive them.
+New students must open the link in their verification email before they can sell, buy or message (`REQUIRE_EMAIL_VERIFICATION=True` is the default). Without email settings, emails are only printed in the Render log, so students never receive them. For a demo that's enough: open the web service → **Logs** and search for `Verification link for user`; that line holds the student's link.
 
 **Send real emails (Gmail example):**
 1. Use a Gmail account for the project. Turn on **2-Step Verification**, then create an **App password** at https://myaccount.google.com/apppasswords.
@@ -141,6 +147,7 @@ New students must open the link in their verification email before they can sell
    It shows the settings in use and explains failures (wrong app password, blocked port…).
 
 If `check_email` cannot connect to the mail server from Render, the hosting plan may block outgoing email ports (see Render's "Free instance limitations" page). Then do one of these:
+- copy the link from the service's **Logs** (search for `Verification link for user`);
 - verify students yourself: Django admin → Users → select them → **Mark email as verified**;
 - or turn the requirement off: `REQUIRE_EMAIL_VERIFICATION=False`.
 
@@ -178,11 +185,16 @@ Tick each item using the deployed URLs:
 | "Cannot reach the server" in the app | Wrong `VITE_API_BASE_URL`, or the free service is asleep | Check the URL ends with `/api`; wait 30 s and retry |
 | `400 Bad Request` from Render | Host not allowed | Render's hostname is added automatically; add a custom domain to `ALLOWED_HOSTS` |
 | Admin page has no styling | `collectstatic` didn't run | Check the build log for `./build.sh` |
-| Deploy fails at "pre-deploy" | Migration error | Read the log; run `python manage.py migrate` in the Shell |
-| Uploaded photos disappear | Free instance without a disk | Use the starter plan with the disk from `render.yaml` |
+| Blueprint asks for a payment card | An older `render.yaml` that used the paid "starter" plan | Deploy from the latest `main`; its Blueprint uses the free plan |
+| Blueprint: "free database limit" or similar | A workspace can only have one free PostgreSQL database | Delete the old free database in Render, or use Option B with it |
+| Build fails with `ADMIN_PASSWORD is too weak` | The admin password breaks Django's password rules | Choose a longer, less common password in Render → Environment, then **Manual Deploy** |
+| Build fails with `Permission denied: ./build.sh` | The file lost its "executable" flag | Change the build command to `bash build.sh` |
+| Build fails while running `migrate` | Database error | Read the last lines of the build log; check `DATABASE_URL` points at the database |
+| Deploy stays "in progress", then says the health check failed | Older code answered Render's health check with 400 | Deploy from the latest `main` (the health check now always answers) |
+| Uploaded photos disappear | Free instance without a disk | See "Keeping uploaded photos (paid)" in Step 1 |
 | AI says "not configured" | `GEMINI_API_KEY` missing | Add it in Render → Environment |
 | AI says "busy" (429) | Gemini quota or rate limit | Wait a minute; check your quota in Google AI Studio |
 | Refreshing `/dashboard` on Vercel gives 404 | Root directory isn't `frontend` | `vercel.json` must be in the deployed root |
 
 ## Updating the live site
-Push to the GitHub branch that Render and Vercel deploy from (usually `main`). Both redeploy automatically; Render runs any new migrations before switching to the new version.
+Push to the GitHub branch that Render and Vercel deploy from (usually `main`). Both redeploy automatically; Render runs any new migrations during the build, before switching to the new version.

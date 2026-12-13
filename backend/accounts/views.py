@@ -49,9 +49,13 @@ class RegisterView(AuthThrottleMixin, generics.CreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
-        send_verification_email(user)
+        sent = send_verification_email(user)
+        detail = (
+            f"Account created. We've emailed a verification link to {user.email}."
+            if sent else "Account created, but the verification email could not be sent. Use \"Resend link\" on your dashboard later."
+        )
         return Response(
-            {"detail": "Account created. We've emailed you a link to verify your college email.", "user": UserSerializer(user, context={"request": request}).data, **tokens_for(user)},
+            {"detail": detail, "verification_email_sent": sent, "user": UserSerializer(user, context={"request": request}).data, **tokens_for(user)},
             status=status.HTTP_201_CREATED,
         )
 
@@ -184,8 +188,12 @@ class ResendVerificationView(AuthThrottleMixin, APIView):
     def post(self, request):
         if request.user.is_email_verified:
             return Response({"detail": "Your email is already verified."})
-        send_verification_email(request.user)
-        return Response({"detail": f"Verification link sent to {request.user.email}."})
+        if not send_verification_email(request.user):
+            return Response(
+                {"detail": "The email could not be sent right now. Please try again in a few minutes."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return Response({"detail": f"Verification link sent to {request.user.email}. It can take a minute to arrive; check your spam folder too."})
 
 
 # --------------------------------------------------------------------------- #

@@ -50,6 +50,7 @@ Both run commands first apply any new database migrations automatically, explain
 | http://localhost:8000/admin-panel | The app's own admin dashboard (admins only) |
 
 > **Demo login:** after `seed_demo_data`, log in as `demo.student@bmsce.ac.in` / `CampusDemo@2026` (admin: `admin@campusconnect.ac.in`).
+> **New accounts must verify their college email** before selling, buying or messaging. Without email settings, the verification email is printed in the terminal running the server: open the `Verification link for user …` line. To send real emails or verify a student by hand, see [backend/README.md](backend/README.md#8-email-verification).
 > No `.env` file is needed in `frontend/` for local use: the app calls `/api` on the same address, and Vite forwards it to Django. For an offline demo with built-in sample data and no backend, create `frontend/.env.local` with `VITE_USE_API=false`.
 
 **Product photos show a grey bag icon instead of the photo?** Older copies of `backend/.env.example` had an empty `MEDIA_ROOT=` line, which saved photos in the wrong folder. Pull the latest code, then in `backend/` run `python manage.py repair_media` once. It moves the photos into `backend/media/` and regenerates any missing demo images. Make sure `backend/.env` has `DEBUG=True` locally.
@@ -61,15 +62,15 @@ You can still run the two servers separately: `python manage.py runserver` in `b
 | Route | Page |
 |---|---|
 | `/` | Home: hero with live statistics, search, categories, featured products, how it works, "Recommended for You", CTA |
-| `/marketplace`, `/search` | Search, category, price, availability and condition filters, sorting, server-side "load more" (filters are kept in the URL) |
+| `/marketplace`, `/search` | Search with suggestions while you type, spelling correction ("Showing results for calculator") and similar items when nothing matches; category, price, availability and condition filters, sorting, server-side "load more" (filters are kept in the URL) |
 | `/categories`, `/categories/:slug` | All categories with item counts / one category |
-| `/product/:id` | Image gallery, details, seller link, Request to Buy, Contact Seller, wishlist, report, related products |
+| `/product/:id` | Image gallery, details, units available, seller link, quantity picker + Request to Buy, Contact Seller, wishlist, report, related products |
 | `/product/:id/edit` 🔒 | Edit your listing, add or remove photos |
 | `/sellers/:id` | Public seller profile and their listings |
 | `/login`, `/register` | Auth with validation, show/hide password, remember me, password strength |
 | `/forgot-password`, `/reset-password` | Request and use a password-reset link |
 | `/verify-email` | Opens the verification link from the welcome email |
-| `/sell` 🔒 | Listing form with photo upload and preview, plus "Write with AI" |
+| `/sell` 🔒 | Listing form with quantity (one or many units), photo upload and preview, plus "Write with AI" |
 | `/dashboard`, `/profile` 🔒 | Buyer and seller summaries, profile, My Listings, My Orders, Wishlist, Messages, Notifications, Edit Profile (photo, change password) |
 | `/my-products`, `/orders`, `/notifications` 🔒 | Shortcuts to those dashboard tabs |
 | `/wishlist` | Saved products (stored on the server when logged in) |
@@ -93,10 +94,10 @@ You can still run the two servers separately: `python manage.py runserver` in `b
 ## Tests
 
 ```bash
-npm test             # 152 backend tests (PostgreSQL) + 26 frontend unit tests
+npm test             # 189 backend tests (PostgreSQL) + 36 frontend unit tests
 ```
 ```bash
-npm run test:e2e     # 16 browser tests (keep `npm run dev` running in another terminal; see docs/TESTING.md)
+npm run test:e2e     # 19 browser tests (keep `npm run dev` running in another terminal; see docs/TESTING.md)
 ```
 
 ## Project structure

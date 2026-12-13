@@ -19,7 +19,7 @@ def notify(recipient, type, title, message, *, actor=None, link="", order=None, 
 
 def order_event(order, event, actor=None):
     """event: new | accepted | rejected | cancelled | completed"""
-    title_text = f"“{order.product_title}”"
+    title_text = f"“{order.product_title}”" if order.quantity == 1 else f"{order.quantity} × “{order.product_title}”"
     buyer, seller = order.buyer, order.seller
     T = Notification.Type
     events = {

@@ -8,7 +8,7 @@ import { generateDescription } from '../services/aiService';
 import { getErrorMessage } from '../api/axios';
 import './ProductForm.css';
 
-const initial = { name: '', description: '', category: '', price: '', condition: '', images: [], location: '' };
+const initial = { name: '', description: '', category: '', price: '', quantity: '1', condition: '', images: [], location: '' };
 
 const conditionHelp = {
   New: 'Unused, sealed or with tags',
@@ -36,6 +36,7 @@ export default function ProductForm({
   existingImages = [],
   onRemoveExisting,
   submitLabel = 'Submit Listing',
+  quantityHint = '',
 }) {
   const [values, setValues] = useState({ ...initial, location: defaultLocation, ...(initialValues || {}), images: [] });
   const [previews, setPreviews] = useState([]);
@@ -115,7 +116,7 @@ export default function ProductForm({
 
   const submit = async (e) => {
     e.preventDefault();
-    const errs = validateProduct(values, existingImages.length);
+    const errs = validateProduct(values, existingImages.length, initialValues?.quantity ?? null);
     setErrors(errs);
     if (Object.keys(errs).length) {
       const first = Object.keys(errs)[0];
@@ -156,14 +157,29 @@ export default function ProductForm({
             hint={`${values.description.length}/1000 characters`}
           />
           <div className="row g-3">
-            <div className="col-md-6">
+            <div className="col-md-5">
               <FormField id="pf-category" as="select" label="Category *" value={values.category} onChange={set('category')} error={errors.category}>
                 <option value="">Select a category</option>
                 {categories.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
               </FormField>
             </div>
-            <div className="col-md-6">
-              <FormField id="pf-price" type="number" min="1" label="Price (₹) *" icon="bi-currency-rupee" placeholder="0" value={values.price} onChange={set('price')} error={errors.price} />
+            <div className="col-sm-7 col-md-4">
+              <FormField id="pf-price" type="number" min="1" label={Number(values.quantity) > 1 ? 'Price per unit (₹) *' : 'Price (₹) *'} icon="bi-currency-rupee" placeholder="0" value={values.price} onChange={set('price')} error={errors.price} />
+            </div>
+            <div className="col-sm-5 col-md-3">
+              <FormField
+                id="pf-quantity"
+                type="number"
+                min={initialValues?.quantity === 0 ? 0 : 1}
+                max="100"
+                step="1"
+                label="Quantity *"
+                icon="bi-stack"
+                value={values.quantity}
+                onChange={set('quantity')}
+                error={errors.quantity}
+                hint={quantityHint || 'Identical units for sale'}
+              />
             </div>
           </div>
 
@@ -234,7 +250,7 @@ export default function ProductForm({
               {existingImages[0] ? <img src={existingImages[0].image} alt="" /> : previews[0] ? <img src={previews[0].objectUrl} alt="" /> : <div className="cc-mini-placeholder"><i className="bi bi-image" /></div>}
               <div>
                 <strong>{values.name || 'Your product name'}</strong>
-                <span>{values.price ? formatPrice(values.price) : '₹ —'}</span>
+                <span>{values.price ? formatPrice(values.price) : '₹ —'}{Number(values.quantity) > 1 && <small className="ms-1">each · {values.quantity} units</small>}</span>
                 <small>{categories.find((c) => c.slug === values.category)?.name || 'Category'} · {values.condition || 'Condition'}</small>
               </div>
             </div>

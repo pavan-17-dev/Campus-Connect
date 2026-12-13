@@ -53,7 +53,7 @@ export default function EditProduct() {
     setError('');
     setFieldErrors({});
     try {
-      await updateProduct(product.id, values);
+      await updateProduct(product.id, values, { quantity: product.quantity });
       toast('Listing updated');
       navigate(`/product/${product.id}`);
     } catch (err) {
@@ -92,9 +92,11 @@ export default function EditProduct() {
             description: product.description,
             category: product.category,
             price: product.price,
+            quantity: product.quantity,
             condition: product.condition,
             location: product.location,
           }}
+          quantityHint={product.quantity === 0 ? 'All units are reserved or sold. Add more to sell again.' : ''}
           existingImages={images}
           onRemoveExisting={removeImage}
         />

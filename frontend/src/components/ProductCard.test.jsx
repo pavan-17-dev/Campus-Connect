@@ -22,6 +22,19 @@ describe('ProductCard', () => {
     expect(screen.getByText('Sold')).toBeInTheDocument();
   });
 
+  it('shows how many units are left on multi-unit listings', () => {
+    const { unmount } = renderWithProviders(<ProductCard product={{ ...product, quantity: 4 }} />);
+    expect(screen.getByText('4 left')).toBeInTheDocument();
+    unmount();
+    renderWithProviders(<ProductCard product={{ ...product, quantity: 1 }} />);
+    expect(screen.queryByText(/left$/)).not.toBeInTheDocument();
+  });
+
+  it('marks reserved items', () => {
+    renderWithProviders(<ProductCard product={{ ...product, available: false, status: 'reserved' }} />);
+    expect(screen.getByText('Reserved')).toBeInTheDocument();
+  });
+
   it('toggles the wishlist heart', async () => {
     renderWithProviders(<ProductCard product={product} />);
     const heart = screen.getByRole('button', { name: 'Add to wishlist' });

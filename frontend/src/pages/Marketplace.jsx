@@ -47,6 +47,8 @@ export default function Marketplace() {
   const [error, setError] = useState(null);
   const [showFilters, setShowFilters] = useState(false);
   const [categoryCounts, setCategoryCounts] = useState({});
+  // Set when a search found nothing as typed: corrected spelling, or related items.
+  const [searchInfo, setSearchInfo] = useState({ correctedQuery: null, relatedReason: null, related: [] });
 
   useEffect(() => {
     getCategoryCounts().then(setCategoryCounts).catch(() => {});
@@ -63,6 +65,7 @@ export default function Marketplace() {
     getProducts({ ...filters, page: 1 })
       .then((res) => {
         setResults(res.results);
+        setSearchInfo({ correctedQuery: res.correctedQuery || null, relatedReason: res.relatedReason || null, related: res.related || [] });
         setCount(res.count);
         setHasMore(res.hasMore);
         setPage(1);
@@ -107,6 +110,8 @@ export default function Marketplace() {
   ];
 
   const singleCategory = filters.categories.length === 1 ? getCategory(filters.categories[0]) : null;
+  const showRelated = !loading && !error && !results.length && searchInfo.related.length > 0;
+  const similar = searchInfo.relatedReason === 'similar';
   const reset = () => setSearchParams({}, { replace: true });
 
   return (
@@ -185,17 +190,43 @@ export default function Marketplace() {
               </div>
             )}
 
-            <ProductGrid
-              products={results}
-              loading={loading}
-              error={error}
-              onRetry={load}
-              columns={3}
-              skeletonCount={6}
-              emptyTitle="No products match your filters"
-              emptyMessage="Try removing some filters or searching for something else."
-              emptyAction={<button type="button" className="btn btn-primary" onClick={reset}>Clear filters</button>}
-            />
+            {!loading && !error && searchInfo.correctedQuery && (
+              <div className="alert alert-info cc-search-note" role="status">
+                <i className="bi bi-spellcheck" />
+                <span>
+                  No results for “{filters.search}”. Showing results for <strong>{searchInfo.correctedQuery}</strong>.
+                </span>
+                <button type="button" className="btn btn-link btn-sm p-0" onClick={() => updateFilters({ search: searchInfo.correctedQuery })}>
+                  Use this spelling
+                </button>
+              </div>
+            )}
+
+            {showRelated ? (
+              <>
+                <div className="cc-card cc-card-pad cc-no-match">
+                  <i className="bi bi-search" aria-hidden="true" />
+                  <div>
+                    <h2 className="h6 mb-1">No exact matches for “{filters.search}”</h2>
+                    <p className="small text-muted-cc mb-0">Check the spelling or try fewer or more general words.</p>
+                  </div>
+                </div>
+                <h3 className="h6 mb-3">{similar ? <><i className="bi bi-stars text-primary me-1" />Similar items you might like</> : <><i className="bi bi-fire text-danger me-1" />Popular on campus right now</>}</h3>
+                <ProductGrid products={searchInfo.related} columns={3} />
+              </>
+            ) : (
+              <ProductGrid
+                products={results}
+                loading={loading}
+                error={error}
+                onRetry={load}
+                columns={3}
+                skeletonCount={6}
+                emptyTitle="No products match your filters"
+                emptyMessage="Try removing some filters or searching for something else."
+                emptyAction={<button type="button" className="btn btn-primary" onClick={reset}>Clear filters</button>}
+              />
+            )}
 
             {!loading && !error && hasMore && (
               <div className="text-center mt-4">

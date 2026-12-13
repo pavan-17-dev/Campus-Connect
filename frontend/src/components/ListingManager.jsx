@@ -68,7 +68,7 @@ export default function ListingManager({ listings, setListings, loading }) {
             </Link>
             <div className="cc-listing-info">
               <Link to={`/product/${p.id}`} className="fw-semibold text-dark text-truncate d-block">{p.name}</Link>
-              <small className="text-muted-cc">{formatPrice(p.price)} · {p.condition} · listed {timeAgo(p.postedAt)}</small>
+              <small className="text-muted-cc">{formatPrice(p.price)}{(p.quantity ?? 1) !== 1 && ` · ${p.quantity} left`} · {p.condition} · listed {timeAgo(p.postedAt)}</small>
               <span className={`badge text-bg-${statusTone[status]} mt-1`}>{statusLabel[status]}</span>
             </div>
             <div className="cc-listing-actions">

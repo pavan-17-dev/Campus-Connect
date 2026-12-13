@@ -160,12 +160,12 @@ class ConstraintTests(TestCase):
         # Buyer cannot be the seller
         integrity_error(self, lambda: Order.objects.create(
             buyer=self.seller, seller=self.seller, product=self.product, product_title="x", unit_price=1, total_price=1))
-        # Only one accepted order per product
+        # At least one unit per order
         other = make_user("c@bmsce.ac.in")
-        Order.objects.create(buyer=other, seller=self.seller, product=self.product, product_title="x", unit_price=1, total_price=1, status="accepted")
-        third = make_user("d@bmsce.ac.in")
         integrity_error(self, lambda: Order.objects.create(
-            buyer=third, seller=self.seller, product=self.product, product_title="x", unit_price=1, total_price=1, status="accepted"))
+            buyer=other, seller=self.seller, product=self.product, product_title="x", unit_price=1, quantity=0, total_price=1))
+        # Stock can never go negative
+        integrity_error(self, lambda: Product.objects.filter(pk=self.product.pk).update(quantity=-1))
 
     def test_check_constraints(self):
         integrity_error(self, lambda: Product.objects.create(

@@ -1,6 +1,9 @@
+import io
 import re
+from unittest import mock
 
 from django.core import mail
+from django.core.management import CommandError, call_command
 from django.test import override_settings
 from django.urls import reverse
 
@@ -44,7 +47,7 @@ class EmailVerificationTests(APITestBase):
         self.assertEqual(self.client.post(reverse("auth-verify-email"), {"uid": "garbage", "token": "x"}).status_code, 400)
 
     def test_resend(self):
-        user = self.login(make_user())
+        user = self.login(make_user(is_email_verified=False))
         res = self.client.post(reverse("auth-verify-email-resend"))
         self.assertEqual(res.status_code, 200)
         self.assertEqual(len(mail.outbox), 1)
@@ -62,7 +65,7 @@ class VerificationRequiredTests(APITestBase):
         super().setUp()
         self.seller = make_user("seller@bmsce.ac.in", is_email_verified=True)
         self.product = make_product(self.seller)
-        self.unverified = make_user("new@bmsce.ac.in")
+        self.unverified = make_user("new@bmsce.ac.in", is_email_verified=False)
 
     def restricted_actions(self):
         listing = {"title": "Study table", "description": "Wooden study table with drawer, sturdy.",
@@ -93,3 +96,93 @@ class VerificationRequiredTests(APITestBase):
     def test_admins_are_exempt(self):
         self.login(make_admin())
         self.assertEqual(self.restricted_actions()["sell"].status_code, 201)
+
+
+class VerificationEmailTests(APITestBase):
+    def register(self):
+        return self.client.post(reverse("auth-register"), {
+            "full_name": "Meera Joshi", "email": "meera@bmsce.ac.in", "college": "BMS College of Engineering",
+            "password": PASSWORD, "confirm_password": PASSWORD,
+        })
+
+    @override_settings(FRONTEND_URL="https://campus-connect.vercel.app")
+    def test_email_has_html_button_and_points_to_the_frontend(self):
+        res = self.register()
+        self.assertTrue(res.data["verification_email_sent"])
+        message = mail.outbox[0]
+        self.assertIn("https://campus-connect.vercel.app/verify-email?uid=", message.body)
+        html, mimetype = message.alternatives[0]
+        self.assertEqual(mimetype, "text/html")
+        self.assertIn("Verify my email", html)
+        self.assertIn("https://campus-connect.vercel.app/verify-email?uid=", html)
+
+    def test_registration_still_works_when_email_fails(self):
+        with mock.patch("django.core.mail.EmailMultiAlternatives.send", side_effect=OSError("SMTP down")), \
+                self.assertLogs("accounts.emails", "ERROR"):
+            res = self.register()
+        self.assertEqual(res.status_code, 201)
+        self.assertFalse(res.data["verification_email_sent"])
+        self.assertIn("could not be sent", res.data["detail"])
+
+    def test_resend_reports_delivery_problems(self):
+        self.login(make_user(is_email_verified=False))
+        with mock.patch("django.core.mail.EmailMultiAlternatives.send", side_effect=OSError("SMTP down")), \
+                self.assertLogs("accounts.emails", "ERROR"):
+            res = self.client.post(reverse("auth-verify-email-resend"))
+        self.assertEqual(res.status_code, 503)
+
+
+class EmailCommandTests(APITestBase):
+    def test_verify_student_command(self):
+        user = make_user("new@bmsce.ac.in", is_email_verified=False)
+        out = io.StringIO()
+        call_command("verify_student", "NEW@bmsce.ac.in", stdout=out)
+        user.refresh_from_db()
+        self.assertTrue(user.is_email_verified)
+        self.assertIn("now verified", out.getvalue())
+        with self.assertRaises(CommandError):
+            call_command("verify_student", "nobody@bmsce.ac.in", stdout=io.StringIO())
+
+    def test_verify_student_link_option_prints_a_working_link(self):
+        user = make_user("new@bmsce.ac.in", is_email_verified=False)
+        out = io.StringIO()
+        call_command("verify_student", user.email, "--link", "--base-url", "http://localhost:8000", stdout=out)
+        link = out.getvalue().strip()
+        self.assertTrue(link.startswith("http://localhost:8000/verify-email?uid="))
+        user.refresh_from_db()
+        self.assertFalse(user.is_email_verified)  # --link changes nothing
+        uid, token = link_parts(link)
+        self.assertEqual(self.client.post(reverse("auth-verify-email"), {"uid": uid, "token": token}).status_code, 200)
+
+    def test_check_email_sends_a_test_message(self):
+        out = io.StringIO()
+        call_command("check_email", "me@example.com", stdout=out)
+        self.assertEqual(mail.outbox[0].subject, "Campus Connect test email")
+        with self.assertRaises(CommandError):
+            call_command("check_email", "not-an-email", stdout=io.StringIO())
+
+    def test_check_email_explains_a_wrong_password(self):
+        import smtplib
+        out = io.StringIO()
+        error = smtplib.SMTPAuthenticationError(535, b"Username and Password not accepted")
+        with mock.patch("django.core.mail.EmailMultiAlternatives.send", side_effect=error):
+            with self.assertRaises(CommandError):
+                call_command("check_email", "me@example.com", stdout=out)
+        self.assertIn("App password", out.getvalue())
+
+
+class AdminVerificationActionTests(APITestBase):
+    def test_admin_can_mark_students_verified_and_resend(self):
+        from django.test import Client
+
+        from django.contrib.auth import get_user_model
+
+        browser = Client()
+        browser.force_login(get_user_model().objects.create_superuser(email="root@campusconnect.ac.in", password=PASSWORD, full_name="Root"))
+        student = make_user("new@bmsce.ac.in", is_email_verified=False)
+        changelist = reverse("admin:accounts_user_changelist")
+        browser.post(changelist, {"action": "resend_verification_email", "_selected_action": [student.pk]})
+        self.assertEqual(len(mail.outbox), 1)
+        browser.post(changelist, {"action": "mark_email_verified", "_selected_action": [student.pk]})
+        student.refresh_from_db()
+        self.assertTrue(student.is_email_verified)

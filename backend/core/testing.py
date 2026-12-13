@@ -17,6 +17,7 @@ PASSWORD = "Str0ng-Pass!42"
 def make_user(email="student@bmsce.ac.in", **extra):
     extra.setdefault("full_name", "Test Student")
     extra.setdefault("college", "BMS College of Engineering")
+    extra.setdefault("is_email_verified", True)  # pass False to test the unverified case
     return User.objects.create_user(email=email, password=PASSWORD, **extra)
 
 

@@ -45,14 +45,13 @@ services:
         sync: false        # same Vercel URL, used in password-reset emails
       - key: ALLOWED_HOSTS
         value: localhost   # Render adds its own hostname automatically
-      # Email verification: keep False until SMTP below is configured.
+      # Students verify their college email before selling, buying or messaging.
+      # Set the three EMAIL_* values below so the emails are really sent (docs/DEPLOYMENT.md).
+      # Without them, verify students in the Django admin (action "Mark email as verified").
       - key: REQUIRE_EMAIL_VERIFICATION
-        value: "False"
-      # Optional SMTP for verification / password-reset emails (see docs/DEPLOYMENT.md)
-      - key: EMAIL_BACKEND
-        value: django.core.mail.backends.console.EmailBackend
+        value: "True"
       - key: EMAIL_HOST
-        sync: false
+        sync: false        # e.g. smtp.gmail.com
       - key: EMAIL_HOST_USER
         sync: false
       - key: EMAIL_HOST_PASSWORD

@@ -1,12 +1,17 @@
 """
 End-to-end API workflow from the project brief, using real JWT login:
 
- 1. Student registers            6. Buyer contacts the seller
+ 1. Student registers (and opens the verification link from the email)
+                                 6. Buyer contacts the seller
  2. Student logs in              7. Buyer places an order
  3. Student adds a product       8. Seller accepts the order
  4. Another student searches     9. Seller marks it completed
  5. Buyer views product details 10. Both see the order history
 """
+import re
+
+from django.core import mail
+from django.test import override_settings
 from django.urls import reverse
 
 from core.testing import PASSWORD, APITestBase, image_file
@@ -14,6 +19,7 @@ from notifications.models import Notification
 from products.models import Product
 
 
+@override_settings(REQUIRE_EMAIL_VERIFICATION=True)
 class MarketplaceWorkflowTests(APITestBase):
     def register(self, name, email):
         res = self.client.post(reverse("auth-register"), {
@@ -21,6 +27,11 @@ class MarketplaceWorkflowTests(APITestBase):
             "password": PASSWORD, "confirm_password": PASSWORD,
         })
         self.assertEqual(res.status_code, 201, res.data)
+        # The student opens the link from the verification email.
+        message = next(m for m in reversed(mail.outbox) if m.to == [email])
+        uid, token = re.search(r"uid=([^&]+)&token=(\S+)", message.body).groups()
+        verified = self.client.post(reverse("auth-verify-email"), {"uid": uid, "token": token})
+        self.assertEqual(verified.status_code, 200, verified.data)
         return res.data
 
     def login(self, email):  # real login → Bearer token (not force_authenticate)

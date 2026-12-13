@@ -63,7 +63,7 @@ On Render, `render.yaml` creates a managed PostgreSQL database and passes its UR
 | `accounts_user` | `User` | accounts | Login account: email, password hash, name, role (student/admin), verified flag |
 | `accounts_studentprofile` | `StudentProfile` | accounts | Student details: college, student ID, department, year, phone, photo, bio |
 | `products_category` | `Category` | products | Electronics, Books, Furniture, Clothing, Stationery, Sports Equipment, College Accessories, Hostel Essentials, Other |
-| `products_product` | `Product` | products | A listing: title, description, price, condition, availability status, pickup location |
+| `products_product` | `Product` | products | A listing: title, description, price per unit, quantity (units still available), condition, availability status, pickup location |
 | `products_productimage` | `ProductImage` | products | Photos of a listing (up to 5 per product) |
 | `products_wishlistitem` | `WishlistItem` | products | Join table for the many-to-many "wishlist" between users and products |
 | `products_productreport` | `ProductReport` | products | A student reports a suspicious listing for admin review |
@@ -144,6 +144,7 @@ erDiagram
         bigint seller_id FK
         varchar condition "new | like_new | good | used"
         varchar status "available | reserved | sold"
+        smallint quantity "units still available, 0-100"
         varchar location
         varchar campus
         boolean is_featured
@@ -261,7 +262,7 @@ erDiagram
 
 **Primary keys:** every table has an auto-incrementing `bigint id`.
 
-**Required fields and defaults:** for example `Product.status` defaults to `available`, `User.role` to `student`, `Order.quantity` to `1`, and `is_read` to `False`. Timestamps are set automatically (`auto_now_add` on create, `auto_now` on every save).
+**Required fields and defaults:** for example `Product.status` defaults to `available`, `Product.quantity` and `Order.quantity` to `1`, `User.role` to `student`, and `is_read` to `False`. Timestamps are set automatically (`auto_now_add` on create, `auto_now` on every save).
 
 **Constraints enforced by PostgreSQL itself.** These hold even if someone bypasses the API:
 
@@ -273,10 +274,10 @@ erDiagram
 | `unique_student_id` | accounts_studentprofile | No two students share a student ID (blank allowed; stored upper-case) |
 | `name`, `slug` UNIQUE | products_category | |
 | `product_price_positive` | products_product | `price > 0` |
+| `product_quantity_not_negative` | products_product | `quantity >= 0`: stock can never go below zero, even if two accepts race |
 | `unique_wishlist_item` | products_wishlistitem | A product can be saved only once per user |
 | `one_report_per_user_per_product` | products_productreport | A student can report a listing only once |
 | `unique_active_order_per_buyer_and_product` | orders_order | A buyer can't have two *pending/accepted* orders for the same product |
-| `one_accepted_order_per_product` | orders_order | At most one *accepted* order per product: an item can't be sold twice |
 | `order_buyer_is_not_seller` | orders_order | `buyer_id <> seller_id`: nobody buys their own item |
 | `order_quantity_positive`, `order_total_not_negative` | orders_order | `quantity >= 1`, `total_price >= 0` |
 | `conversation_participants_ordered` | messaging_conversation | `participant_one_id < participant_two_id` |
@@ -285,6 +286,7 @@ erDiagram
 
 **Validation in Django** (model validators plus serializers) runs before data reaches the database:
 - Price: ₹1 to ₹5,00,000. The original price can't be lower than the selling price.
+- Quantity: 1 to 100 units when listing; an order can't ask for more units than are available.
 - Phone: a 10-digit Indian mobile number. Student ID: 4–20 letters, digits or hyphens.
 - Images: real JPEG/PNG/WEBP files only, checked with Pillow; 5 MB maximum each; 5 per listing.
 - Lengths: title 5–120 characters, description 20–2000, message up to 2000.
@@ -301,12 +303,14 @@ Order changes live in `backend/orders/services.py`. Each function runs inside `t
 | Operation | What changes together |
 |---|---|
 | `place_order` | create the order + notify the seller |
-| `accept_order` | order → accepted, product → **reserved**, other pending orders → rejected, notifications to everyone affected |
-| `cancel_order` | order → cancelled, a reserved product → **available** again, notify the seller |
-| `complete_order` | order → completed, product → **sold**, notify the buyer |
+| `accept_order` | order → accepted, product stock − order quantity (at 0 the product → **reserved**), pending orders that no longer fit → rejected, notifications to everyone affected |
+| `cancel_order` | order → cancelled; if it was accepted its units go back into stock and a reserved product → **available** again; notify the seller |
+| `complete_order` | order → completed; product → **sold** once no units are left and no other accepted order is waiting; notify the buyer |
 | `reject_order` | order → rejected, notify the buyer |
 
-**Concurrent requests.** Each operation locks the rows it changes with `SELECT … FOR UPDATE`, always in the same order: **product first, then order**. If two requests arrive at the same moment (two buyers, or a seller double-clicking "Accept"), the second one waits for the first to finish and then sees the updated state. Using one fixed lock order prevents deadlocks; an earlier version without it really did deadlock, and a test caught it. The unique constraints in section 5 are a final safety net, because the database refuses a second accepted order even if the code had a bug.
+**Concurrent requests.** Each operation locks the rows it changes with `SELECT … FOR UPDATE`, always in the same order: **product first, then order**. If two requests arrive at the same moment (two buyers, or a seller double-clicking "Accept"), the second one waits for the first to finish and then sees the updated state. Using one fixed lock order prevents deadlocks; an earlier version without it really did deadlock, and a test caught it. The constraints in section 5 are a final safety net: the database refuses a negative stock (`quantity >= 0`) or a second active order from the same buyer even if the code had a bug.
+
+**Stock (quantity).** A listing can have several identical units (e.g. 4 sealed notebook packs). The stock is only changed while the product row is locked, so two sellers' clicks can never take more units than exist: with 3 units and two accepts for 2 units each, one succeeds and the other gets a clear `409 "Only 1 unit is available"`. Editing a listing also locks the row and keeps the current stock, so an edit made from an old page can't undo an accepted order.
 
 Example (simplified):
 
@@ -316,13 +320,17 @@ def accept_order(*, order_id, user):
         order, product = _lock_order_and_product(order_id)   # product row locked first
         _require(order, user, "seller")
         _require_status(order, Order.Status.PENDING)
-        if product.status != Product.Status.AVAILABLE:
+        if product.status != Product.Status.AVAILABLE or product.quantity == 0:
             raise OrderConflict("This product is no longer available.")   # HTTP 409
+        if order.quantity > product.quantity:
+            raise OrderConflict("Only 1 unit is available. ...")            # HTTP 409
         order.status = Order.Status.ACCEPTED
         order.save()
-        product.status = Product.Status.RESERVED
+        product.quantity -= order.quantity
+        if product.quantity == 0:
+            product.status = Product.Status.RESERVED
         product.save()
-        ...  # reject other requests, send notifications
+        ...  # reject requests that no longer fit, send notifications
         return order
 ```
 
@@ -358,6 +366,10 @@ product.delete()
 # Search (title or description)
 from django.db.models import Q
 Product.objects.filter(Q(title__icontains="casio") | Q(description__icontains="casio"))
+
+# Related items when nothing matches: PostgreSQL pg_trgm word similarity (products/search.py)
+from django.contrib.postgres.search import TrigramWordSimilarity
+Product.objects.annotate(score=TrigramWordSimilarity("earphone", "title")).filter(score__gte=0.3).order_by("-score")
 
 # Filter
 Product.objects.filter(category__slug="electronics", price__gte=500, price__lte=2000,
@@ -396,7 +408,10 @@ Project migrations:
 | products | 0001_initial | Category, Product, ProductImage, ProductReport |
 | products | 0002_default_categories | **Data migration:** inserts the 9 default categories |
 | products | 0003_wishlist | `WishlistItem` many-to-many table |
+| products | 0004_quantity | `Product.quantity` + its check constraint. **Data migration:** listings with an accepted or completed-and-sold order start with 0 units |
+| products | 0005_enable_trigram_search | Enables PostgreSQL's `pg_trgm` extension for "related items" in search (skipped with a note if not allowed) |
 | orders | 0001_initial | Order with partial unique constraints |
+| orders | 0002_quantity | Orders can be for several units (1–100); the one-accepted-order rule is replaced by stock checks |
 | messaging | 0001_initial | Conversation, Message |
 | notifications | 0001_initial | Notification |
 | core | 0001_initial | ContactMessage |
@@ -426,10 +441,11 @@ Real rows from the demo data (`python manage.py seed_demo_data`):
 
 **products_product**
 
-| id | title | price | original_price | category | condition | status | location | seller_id |
-|---|---|---|---|---|---|---|---|---|
-| 2 | Casio fx-991ES Plus Scientific Calculator | 750.00 | 1295.00 | electronics | like_new | available | CSE Block, 2nd Floor | 2 |
-| 7 | Sony WH-CH720N Noise Cancelling Headphones | 5200.00 | 9990.00 | electronics | like_new | available | Girls Hostel Reception | 2 |
+| id | title | price | original_price | category | condition | status | quantity | location | seller_id |
+|---|---|---|---|---|---|---|---|---|---|
+| 2 | Casio fx-991ES Plus Scientific Calculator | 750.00 | 1295.00 | electronics | like_new | available | 1 | CSE Block, 2nd Floor | 2 |
+| 7 | Sony WH-CH720N Noise Cancelling Headphones | 5200.00 | 9990.00 | electronics | like_new | available | 1 | Girls Hostel Reception | 2 |
+| 14 | Classmate Notebooks – Pack of 6 (Unused) | 220.00 | 360.00 | stationery | new | available | 4 | Stationery Shop Corner | 4 |
 
 **products_productimage**
 
@@ -509,13 +525,13 @@ python manage.py loaddata backup.json
 | `test_messages_between_users` | Sender and receiver relations |
 | `test_delete_rules` | PROTECT (category), CASCADE (images, wishlist, profile), SET_NULL (order history) |
 | `test_unique_constraints` | Duplicate email and student ID are rejected; blank student IDs allowed |
-| `test_order_constraints` | No duplicate active order, no self-purchase, no second accepted order |
+| `test_order_constraints` | No duplicate active order, no self-purchase, no zero-unit order, no negative stock |
 | `test_check_constraints` | Price > 0, no message to self, ordered participants |
 | `test_model_validation_rejects_invalid_data` | Long title, huge price, empty location, bad phone/student ID, bad email |
 | `test_failed_accept_rolls_back_everything` | A crash mid-transaction changes nothing (order, product, notifications) |
 | `test_order_lifecycle_keeps_product_status_consistent` | available → reserved → available → reserved → sold |
 
-`orders/tests/test_orders.py::ConcurrentOrderTests` also runs two real threads against PostgreSQL to prove only one order can be accepted for an item.
+`orders/tests/test_orders.py::ConcurrentOrderTests` also runs two real threads against PostgreSQL. It proves that only one order can be accepted for a single item, that two accepts can never take more units than exist, and that two accepts that fit in the stock both succeed. `MultiUnitOrderTests` covers the stock rules one by one.
 
 Run them:
 ```bash
@@ -585,6 +601,7 @@ Generated from the Django models (`db_type` as created in PostgreSQL). Built-in 
 | `seller_id` | bigint | no | FK → `accounts_user` (CASCADE) |  |
 | `condition` | varchar(10) | no |  | one of: `new`, `like_new`, `good`, `used`; default `good` |
 | `status` | varchar(10) | no | INDEX | one of: `available`, `reserved`, `sold`; default `available` |
+| `quantity` | smallint | no | CHECK `>= 0` | default `1`; units still available (0 = all reserved or sold) |
 | `location` | varchar(150) | no |  | Pickup spot on campus, e.g. Main Library entrance |
 | `campus` | varchar(200) | no |  | College / campus name (defaults to the seller's college) |
 | `is_featured` | boolean | no |  | default `False`; Shown in 'Featured Products' on the home page |
@@ -631,8 +648,8 @@ Generated from the Django models (`db_type` as created in PostgreSQL). Built-in 
 | `product_id` | bigint | yes | FK → `products_product` (SET_NULL) |  |
 | `product_title` | varchar(120) | no |  |  |
 | `unit_price` | numeric(9, 2) | no |  |  |
-| `quantity` | smallint | no |  | default `1` |
-| `total_price` | numeric(10, 2) | no |  |  |
+| `quantity` | smallint | no | CHECK `>= 1` | default `1`; units requested (at most 100) |
+| `total_price` | numeric(10, 2) | no |  | `unit_price × quantity` |
 | `status` | varchar(10) | no | INDEX | one of: `pending`, `accepted`, `rejected`, `completed`, `cancelled`; default `pending` |
 | `note` | varchar(500) | no |  | Optional message from the buyer |
 | `meeting_point` | varchar(150) | no |  | Agreed campus pickup spot |

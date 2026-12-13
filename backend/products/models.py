@@ -9,6 +9,7 @@ from core.validators import validate_image_file
 
 MIN_PRICE = Decimal("1.00")
 MAX_PRICE = Decimal("500000.00")
+MAX_QUANTITY = 100  # units in one listing, e.g. 4 sealed notebook packs
 
 
 def category_image_path(instance, filename):
@@ -46,7 +47,7 @@ class ProductQuerySet(models.QuerySet):
         return self.filter(seller__is_active=True)
 
     def available(self):
-        return self.filter(status=Product.Status.AVAILABLE)
+        return self.filter(status=Product.Status.AVAILABLE, quantity__gt=0)
 
     def with_related(self):
         return self.select_related("category", "seller", "seller__profile").prefetch_related("images").annotate(
@@ -86,6 +87,13 @@ class Product(models.Model):
     seller = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="products")
     condition = models.CharField(max_length=10, choices=Condition.choices, default=Condition.GOOD)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.AVAILABLE, db_index=True)
+    # Units still available to request. Accepting an order takes units out of stock;
+    # cancelling an accepted order puts them back (see orders/services.py).
+    quantity = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MaxValueValidator(MAX_QUANTITY)],
+        help_text="How many units are still available (0 = all reserved or sold).",
+    )
     location = models.CharField(max_length=150, help_text="Pickup spot on campus, e.g. Main Library entrance")
     campus = models.CharField(max_length=200, blank=True, help_text="College / campus name (defaults to the seller's college)")
     is_featured = models.BooleanField(default=False, help_text="Shown in 'Featured Products' on the home page")
@@ -108,6 +116,8 @@ class Product(models.Model):
         ]
         constraints = [
             models.CheckConstraint(condition=models.Q(price__gt=0), name="product_price_positive"),
+            # Stock can never go negative, even if two orders were accepted at once.
+            models.CheckConstraint(condition=models.Q(quantity__gte=0), name="product_quantity_not_negative"),
         ]
 
     def __str__(self):
@@ -115,7 +125,7 @@ class Product(models.Model):
 
     @property
     def is_available(self):
-        return self.status == self.Status.AVAILABLE
+        return self.status == self.Status.AVAILABLE and self.quantity > 0
 
     def save(self, *args, **kwargs):
         if not self.campus and self.seller_id:

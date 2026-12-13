@@ -29,8 +29,8 @@ class Order(models.Model):
     product = models.ForeignKey("products.Product", on_delete=models.SET_NULL, null=True, related_name="orders")
     product_title = models.CharField(max_length=120)
     unit_price = models.DecimalField(max_digits=9, decimal_places=2)
-    # Every listing is a single second-hand item, so quantity is currently always 1.
-    quantity = models.PositiveSmallIntegerField(default=1, validators=[MinValueValidator(1), MaxValueValidator(1)])
+    # Units requested; total_price = unit_price × quantity.
+    quantity = models.PositiveSmallIntegerField(default=1, validators=[MinValueValidator(1), MaxValueValidator(100)])
     total_price = models.DecimalField(max_digits=10, decimal_places=2)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
     note = models.CharField(max_length=500, blank=True, help_text="Optional message from the buyer")
@@ -51,12 +51,6 @@ class Order(models.Model):
                 fields=["buyer", "product"],
                 condition=models.Q(status__in=["pending", "accepted"]),
                 name="unique_active_order_per_buyer_and_product",
-            ),
-            # At most one accepted order per product (no double-selling).
-            models.UniqueConstraint(
-                fields=["product"],
-                condition=models.Q(status="accepted"),
-                name="one_accepted_order_per_product",
             ),
             models.CheckConstraint(condition=~models.Q(buyer=models.F("seller")), name="order_buyer_is_not_seller"),
             models.CheckConstraint(condition=models.Q(quantity__gte=1), name="order_quantity_positive"),

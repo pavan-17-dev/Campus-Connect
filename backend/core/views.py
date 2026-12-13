@@ -1,4 +1,4 @@
-from django.db import connection
+from core.middleware import health_payload
 from drf_spectacular.utils import extend_schema
 from rest_framework.decorators import api_view, authentication_classes, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny
@@ -11,13 +11,13 @@ from rest_framework.response import Response
 @permission_classes([AllowAny])
 @throttle_classes([])
 def health_check(request):
-    """Used by Render's health check. Verifies the database connection."""
-    try:
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT 1")
-        return Response({"status": "ok", "database": "ok"})
-    except Exception:  # noqa: BLE001 – report unhealthy instead of crashing
-        return Response({"status": "error", "database": "unavailable"}, status=503)
+    """Used by Render's health check. Verifies the database connection.
+
+    GET requests are answered by core.middleware.HealthCheckMiddleware before
+    they reach this view; it stays here for the API docs and other methods.
+    """
+    body, status = health_payload()
+    return Response(body, status=status)
 
 
 # --------------------------------------------------------------------------- #

@@ -2,7 +2,7 @@
 
 | Suite | Tool | Tests | Needs |
 |---|---|---|---|
-| Backend | Django test runner (on PostgreSQL) | 189 | PostgreSQL + `backend/.env` |
+| Backend | Django test runner (on PostgreSQL) | 193 | PostgreSQL + `backend/.env` |
 | Frontend unit | Vitest + React Testing Library | 36 | Nothing (uses sample data) |
 | End-to-end | Playwright (Chromium) | 19 | Backend and frontend running, demo data loaded |
 
@@ -12,7 +12,7 @@
 ```bash
 cd backend
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
-python manage.py test              # all 189 tests
+python manage.py test              # all 193 tests
 ```
 Useful variations:
 ```bash
@@ -29,7 +29,7 @@ Gemini is mocked in tests, so no API key is needed and nothing is billed.
 | File | Covers |
 |---|---|
 | `accounts/tests/test_auth.py` | Registration, college-email rule, login, rate limit, logout/blacklist, refresh, profile, change/reset password, admin user management |
-| `accounts/tests/test_verification.py` | Verification email (text + HTML, link to the frontend), valid/forged links, resend, delivery failures, verified-only selling/buying/messaging, `verify_student` and `check_email` commands, Django admin actions |
+| `accounts/tests/test_verification.py` | Verification email (text + HTML, link to the frontend), valid/forged links, resend, delivery failures, verified-only selling/buying/messaging, `ensure_admin` (admin account from the environment), `verify_student` and `check_email` commands, Django admin actions |
 | `products/tests/test_products.py` | Create with images, image validation, permissions, delete rules, availability, quantity and restocking, stale edits keep the stock, reports, search/filter/sort, categories, sellers, featured/related/recommendations |
 | `products/tests/test_search.py` | Spelling correction ("calculater" → "calculator"), filters still applied, related items when nothing matches (pg_trgm and the fallback without it), popular items, type-ahead suggestions |
 | `products/tests/test_wishlist.py` | Add/list/remove, privacy, validation |
@@ -39,7 +39,7 @@ Gemini is mocked in tests, so no API key is needed and nothing is billed.
 | `ai_features/tests/test_ai.py` | Validation, error translation (429/503/504/502), key never leaked, rate limit, assistant grounding |
 | `core/tests/test_database.py` | Connection, CRUD, relationships, delete rules, constraints, validation, transaction rollback |
 | `core/tests/test_workflow.py` | Register (+ open the verification link from the email) → sell → search → view → message → order → accept → complete → histories |
-| `core/tests/test_core.py`, `test_public.py` | Health check, docs, error format, admin stats, reports, public stats, contact form |
+| `core/tests/test_core.py`, `test_public.py` | Health check (also from an internal host over plain HTTP, as Render calls it), docs, error format, admin stats, reports, public stats, contact form |
 
 ## 2. Frontend unit tests
 ```bash

@@ -37,7 +37,9 @@ Free web services can't have a persistent disk or a pre-deploy command. Create t
 2. **New → Web Service**, choose the repository:
    - Root directory: `backend`
    - Runtime: Python
-   - Build command: `./build.sh && python manage.py migrate --no-input`
+   - Build command: `./build.sh && python manage.py migrate --no-input && python manage.py seed_demo_data && python manage.py repair_media`
+     - `seed_demo_data` adds the demo students and listings. It skips anything that already exists, so it is safe on every deploy. Leave it out if you don't want demo data.
+     - `repair_media` recreates the demo photos, because the free plan deletes files on every deploy. Photos that students upload are still lost (see the limitations below).
    - Start command: `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`
    - Health check path: `/api/health/`
 3. Environment variables:
@@ -66,12 +68,12 @@ Free web services can't have a persistent disk or a pre-deploy command. Create t
 - Free databases expire after a limited period (check Render's pricing page).
 
 ### After the first deploy
-Open the web service → **Shell** and run:
+**Paid plan:** open the web service → **Shell** and run:
 ```bash
 python manage.py createsuperuser             # your admin login
 python manage.py seed_demo_data              # optional demo data (password CampusDemo@2026)
 ```
-The free plan has no Shell. Run the same commands on your own computer instead, in `backend/` with the virtual environment active, after pointing them at the Render database (Render → database → **External Database URL**). In PowerShell:
+**Free plan:** there is no Shell, and the build command above already adds the demo data. Create your admin login from your own computer instead, in `backend/` with the virtual environment active, after pointing it at the Render database (Render → database → **External Database URL**). In PowerShell:
 ```powershell
 $env:DATABASE_URL="<External Database URL>"
 python manage.py createsuperuser

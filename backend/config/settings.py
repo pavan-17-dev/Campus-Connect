@@ -150,10 +150,11 @@ AUTH_PASSWORD_VALIDATORS = [
 REQUIRE_COLLEGE_EMAIL = env_bool("REQUIRE_COLLEGE_EMAIL", True)
 COLLEGE_EMAIL_SUFFIXES = env_list("COLLEGE_EMAIL_SUFFIXES", ".ac.in,.edu,.edu.in")
 ALLOWED_EMAIL_DOMAINS = env_list("ALLOWED_EMAIL_DOMAINS", "")
-# When True, students must click the link emailed at registration before they can
-# list items, place orders or send messages (browsing always works). Needs a real
-# email backend (SMTP) in production so students actually receive the link.
-REQUIRE_EMAIL_VERIFICATION = env_bool("REQUIRE_EMAIL_VERIFICATION", False)
+# Students must click the link emailed at registration before they can list items,
+# place orders or send messages (browsing always works). Without SMTP settings the
+# email (and its link) is printed in the server terminal instead of being sent.
+# An administrator can also verify a student: python manage.py verify_student <email>
+REQUIRE_EMAIL_VERIFICATION = env_bool("REQUIRE_EMAIL_VERIFICATION", True)
 
 # --------------------------------------------------------------------------- #
 # Django REST Framework & JWT
@@ -290,15 +291,27 @@ GEMINI_THINKING_LEVEL = env_str("GEMINI_THINKING_LEVEL", "low")
 GEMINI_THINKING_BUDGET = os.getenv("GEMINI_THINKING_BUDGET", "0")
 
 # --------------------------------------------------------------------------- #
-# Email (password reset). Console backend unless SMTP is configured.
+# Email (verification links, password reset)
+# Fill in EMAIL_HOST / EMAIL_HOST_USER / EMAIL_HOST_PASSWORD and emails are sent
+# over SMTP; otherwise they are printed in the server terminal (console backend).
+# Check the settings with: python manage.py check_email you@example.com
 # --------------------------------------------------------------------------- #
-EMAIL_BACKEND = env_str("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
-EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+CONSOLE_EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+SMTP_EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = os.getenv("EMAIL_HOST", "").strip()
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
-EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
-EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
-DEFAULT_FROM_EMAIL = env_str("DEFAULT_FROM_EMAIL", "Campus Connect <no-reply@campusconnect.local>")
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "").strip()
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "").replace(" ", "")  # Gmail shows app passwords in groups of 4
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", EMAIL_PORT != 465)
+EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", EMAIL_PORT == 465 and not EMAIL_USE_TLS)
+EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "15"))  # seconds; a slow mail server never hangs registration
+EMAIL_BACKEND = env_str("EMAIL_BACKEND", "")
+if not EMAIL_BACKEND or (EMAIL_HOST and EMAIL_BACKEND == CONSOLE_EMAIL_BACKEND):
+    EMAIL_BACKEND = SMTP_EMAIL_BACKEND if EMAIL_HOST else CONSOLE_EMAIL_BACKEND
+DEFAULT_FROM_EMAIL = env_str("DEFAULT_FROM_EMAIL", "")
+if (not DEFAULT_FROM_EMAIL or "example.com" in DEFAULT_FROM_EMAIL) and "@" in EMAIL_HOST_USER:
+    DEFAULT_FROM_EMAIL = f"Campus Connect <{EMAIL_HOST_USER}>"  # most providers only send "from" your own address
+DEFAULT_FROM_EMAIL = DEFAULT_FROM_EMAIL or "Campus Connect <no-reply@campusconnect.local>"
 FRONTEND_URL = env_str("FRONTEND_URL", "http://localhost:5173")
 
 # --------------------------------------------------------------------------- #

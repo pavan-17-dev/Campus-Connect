@@ -61,6 +61,6 @@ class OrderSerializer(serializers.ModelSerializer):
 
 class OrderCreateSerializer(serializers.Serializer):
     product = serializers.IntegerField(help_text="ID of the product to buy")
-    quantity = serializers.IntegerField(default=1, min_value=1, max_value=1)
+    quantity = serializers.IntegerField(default=1, min_value=1, max_value=100, help_text="Units to buy (at most the units available)")
     note = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
     meeting_point = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")

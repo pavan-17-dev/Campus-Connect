@@ -10,11 +10,11 @@ Status of every requirement, checked against the code and the automated tests, n
 | Home (hero, categories, featured, how it works, recommendations, footer) | ✅ | Statistics come from `/api/stats/` |
 | Login / Registration | ✅ | Validation, show/hide password, remember me; server errors shown under fields |
 | Forgot / reset password | ✅ | `/forgot-password` emails a link; `/reset-password` sets the new password |
-| Email verification page | ✅ | `/verify-email` + banner with "Resend link" |
-| Product listing (Marketplace) & Search | ✅ | `/marketplace`, `/search`; server-side pagination |
+| Email verification page | ✅ | `/verify-email` + banner with "Resend link" and "I've verified" |
+| Product listing (Marketplace) & Search | ✅ | `/marketplace`, `/search`; server-side pagination; suggestions while typing, spelling correction, similar items when nothing matches |
 | Product category page | ✅ | `/categories`, `/categories/<slug>` |
-| Product details | ✅ | Gallery, seller link, Request to Buy, Contact Seller, wishlist, report, related |
-| Sell product | ✅ | Photo upload with preview, "Write with AI" |
+| Product details | ✅ | Gallery, units available, quantity picker, seller link, Request to Buy, Contact Seller, wishlist, report, related |
+| Sell product | ✅ | Quantity (1–100 units), photo upload with preview, "Write with AI" |
 | Edit product | ✅ | `/product/<id>/edit`, add/remove photos |
 | User profile | ✅ | `/profile`: details, department, year, photo, change password |
 | My products | ✅ | `/my-products`: edit, availability, delete |
@@ -38,7 +38,9 @@ Status of every requirement, checked against the code and the automated tests, n
 | Users + one-to-one student profiles | ✅ | Reversible data migration moved existing details |
 | Categories, products, product images | ✅ | 9 default categories via data migration |
 | Many-to-many relationship | ✅ | Wishlist (`WishlistItem` join table) |
-| Orders with transactions + concurrency safety | ✅ | Row locks, consistent lock order, partial unique constraints |
+| Orders with transactions + concurrency safety | ✅ | Row locks, consistent lock order, partial unique constraints; stock can't go below zero |
+| Listings with one or many units | ✅ | `Product.quantity`; orders for several units; stock returns on cancel |
+| Search spelling correction + related items | ✅ | `products/search.py`; PostgreSQL `pg_trgm` similarity with a fallback |
 | Messages | ✅ | Conversations, read status, privacy |
 | Notifications table | ✅ | Order events + new messages |
 | Constraints, indexes, timestamps, validation | ✅ | See [DATABASE.md](DATABASE.md#5-data-integrity) |
@@ -50,7 +52,7 @@ Status of every requirement, checked against the code and the automated tests, n
 |---|---|---|
 | Register, login, logout, refresh, profile, change password | ✅ | JWT (simplejwt) with refresh rotation + blacklist |
 | Role-based permissions | ✅ | Student / administrator |
-| Email verification enforced for restricted features | ✅ | When `REQUIRE_EMAIL_VERIFICATION=True` |
+| Email verification enforced for restricted features | ✅ | On by default (`REQUIRE_EMAIL_VERIFICATION=True`); real emails need SMTP settings, otherwise the link is printed in the server log |
 | Object-level permissions | ✅ | Listings (seller), orders (buyer/seller), chats (participants), notifications (recipient) |
 | Input & file-upload validation, image size limit | ✅ | Pillow verification, 5 MB, 5 per listing |
 | Rate limiting | ✅ | Auth, messages, AI, contact |
@@ -66,10 +68,10 @@ Status of every requirement, checked against the code and the automated tests, n
 ## Testing
 | Requirement | Status | Notes |
 |---|---|---|
-| Backend tests | ✅ | 152 passing |
-| Frontend unit tests | ✅ | 26 passing |
+| Backend tests | ✅ | 189 passing |
+| Frontend unit tests | ✅ | 36 passing |
 | 10-step integration workflow | ✅ | API test + Playwright browser test, both passing |
-| Responsive / navigation / forms in a browser | ✅ | 16 Playwright tests passing |
+| Responsive / navigation / forms in a browser | ✅ | 19 Playwright tests passing |
 
 ## Deployment & repository
 | Requirement | Status | Notes |

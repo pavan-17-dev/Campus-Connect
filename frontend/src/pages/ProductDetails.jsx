@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import WishlistButton from '../components/WishlistButton';
+import VerifyEmailBanner, { needsEmailVerification } from '../components/VerifyEmailBanner';
 import ProductGrid from '../components/ProductGrid';
 import EmptyState from '../components/EmptyState';
 import Loader from '../components/Loader';
@@ -29,11 +30,15 @@ export default function ProductDetails() {
   const [status, setStatus] = useState('loading');
   const [ordering, setOrdering] = useState(false);
   const [orderPlaced, setOrderPlaced] = useState(false);
+  const [qty, setQty] = useState(1);
+  const mustVerify = needsEmailVerification(user);
 
   useEffect(() => {
     let cancelled = false;
     setStatus('loading');
     setActiveImg(0);
+    setQty(1);
+    setOrderPlaced(false);
     getProductById(id)
       .then((p) => {
         if (cancelled) return;
@@ -82,7 +87,7 @@ export default function ProductDetails() {
     if (!isAuthenticated) return requireLogin('Log in to request this item.');
     setOrdering(true);
     try {
-      await placeOrder(product);
+      await placeOrder(product, '', qty);
       setOrderPlaced(true);
       toast('Request sent! The seller will accept or decline it.');
     } catch (err) {
@@ -163,7 +168,9 @@ export default function ProductDetails() {
                 <div><dt>Campus</dt><dd>{product.campus}</dd></div>
                 <div><dt>Pickup location</dt><dd>{product.location}</dd></div>
                 <div><dt>Posted on</dt><dd>{formatDate(product.postedAt)}</dd></div>
-                <div><dt>Availability</dt><dd>{product.available ? <span className="text-success fw-semibold">In stock</span> : <span className="text-danger fw-semibold">Sold</span>}</dd></div>
+                <div><dt>Availability</dt><dd>{product.available
+                  ? <span className="text-success fw-semibold">{product.quantity > 1 ? `${product.quantity} available` : 'In stock'}</span>
+                  : <span className="text-danger fw-semibold">{product.status === 'reserved' ? 'Reserved' : 'Sold'}</span>}</dd></div>
               </dl>
             </div>
           </div>
@@ -178,6 +185,7 @@ export default function ProductDetails() {
                 <h1 className="cc-detail-title">{product.name}</h1>
                 <div className="cc-detail-price">
                   <strong>{formatPrice(product.price)}</strong>
+                  {product.quantity > 1 && <span className="text-muted-cc small">per unit</span>}
                   {product.originalPrice > product.price && (
                     <>
                       <s>{formatPrice(product.originalPrice)}</s>
@@ -199,13 +207,34 @@ export default function ProductDetails() {
                   </div>
                 ) : (
                   <div className="d-grid gap-2 mt-4">
-                    <button type="button" className="btn btn-primary btn-lg" onClick={requestToBuy} disabled={!product.available || ordering || orderPlaced}>
+                    {product.available && product.quantity > 1 && !orderPlaced && (
+                      <div className="cc-qty-row">
+                        <label htmlFor="pd-qty" className="form-label mb-0">Quantity</label>
+                        <div className="input-group cc-qty">
+                          <button type="button" className="btn btn-outline-secondary" onClick={() => setQty((q) => Math.max(1, q - 1))} disabled={qty <= 1} aria-label="One less"><i className="bi bi-dash" /></button>
+                          <input
+                            id="pd-qty"
+                            name="quantity"
+                            type="number"
+                            className="form-control text-center"
+                            min="1"
+                            max={product.quantity}
+                            value={qty}
+                            onChange={(e) => setQty(Math.min(product.quantity, Math.max(1, Math.floor(Number(e.target.value)) || 1)))}
+                          />
+                          <button type="button" className="btn btn-outline-secondary" onClick={() => setQty((q) => Math.min(product.quantity, q + 1))} disabled={qty >= product.quantity} aria-label="One more"><i className="bi bi-plus" /></button>
+                        </div>
+                        <span className="small text-muted-cc">of {product.quantity} · Total <strong className="text-body">{formatPrice(product.price * qty)}</strong></span>
+                      </div>
+                    )}
+                    {mustVerify && <VerifyEmailBanner compact />}
+                    <button type="button" className="btn btn-primary btn-lg" onClick={requestToBuy} disabled={!product.available || ordering || orderPlaced || mustVerify}>
                       {ordering ? <><span className="spinner-border spinner-border-sm me-2" />Sending request…</>
                         : orderPlaced ? <><i className="bi bi-check2-circle me-2" />Request sent</>
                         : product.available ? <><i className="bi bi-bag-check me-2" />Request to Buy</>
                         : product.status === 'reserved' ? 'Reserved' : 'Item sold'}
                     </button>
-                    <button type="button" className="btn btn-outline-primary btn-lg" onClick={contactSeller}>
+                    <button type="button" className="btn btn-outline-primary btn-lg" onClick={contactSeller} disabled={mustVerify}>
                       <i className="bi bi-chat-dots me-2" />Contact Seller
                     </button>
                     <WishlistButton product={product} variant="button" />

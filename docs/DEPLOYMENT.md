@@ -24,6 +24,7 @@ The **backend + database run on Render** and the **frontend runs on Vercel**. Yo
    | `GEMINI_API_KEY` | your key from Google AI Studio |
    | `CORS_ALLOWED_ORIGINS` | your Vercel URL, e.g. `https://campus-connect.vercel.app` (if you don't have it yet, enter `http://localhost:5173` and update it in step 3) |
    | `FRONTEND_URL` | the same Vercel URL (used in email links) |
+   | `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | your SMTP server and login, so verification emails are sent (see Step 4). Leave empty to add later |
 3. Click **Apply**. On every deploy Render runs:
    - Build: `./build.sh` (installs requirements, `collectstatic`)
    - Pre-deploy: `python manage.py migrate --no-input` (creates and updates tables)
@@ -49,6 +50,10 @@ Free web services can't have a persistent disk or a pre-deploy command. Create t
    GEMINI_API_KEY=<your key>
    CORS_ALLOWED_ORIGINS=https://<your-app>.vercel.app
    FRONTEND_URL=https://<your-app>.vercel.app
+   # Email verification is on by default; see Step 4 for the email settings
+   EMAIL_HOST=smtp.gmail.com
+   EMAIL_HOST_USER=<your Gmail address>
+   EMAIL_HOST_PASSWORD=<16-letter Gmail app password>
    ```
    Generate a secret key locally with:
    ```bash
@@ -64,8 +69,16 @@ Free web services can't have a persistent disk or a pre-deploy command. Create t
 Open the web service → **Shell** and run:
 ```bash
 python manage.py createsuperuser             # your admin login
-python manage.py seed_demo_data --with-admin # optional demo data (password CampusDemo@2026)
+python manage.py seed_demo_data              # optional demo data (password CampusDemo@2026)
 ```
+The free plan has no Shell. Run the same commands on your own computer instead, in `backend/` with the virtual environment active, after pointing them at the Render database (Render → database → **External Database URL**). In PowerShell:
+```powershell
+$env:DATABASE_URL="<External Database URL>"
+python manage.py createsuperuser
+```
+Don't use `--with-admin` on a live site: that admin's password is written in the README.
+
+The first `migrate` also enables PostgreSQL's `pg_trgm` extension, which search uses to find related items. Render's PostgreSQL allows it. If the database user may not enable extensions, the migration prints a note and search falls back to a slower method.
 Check it works: open `https://<your-api>.onrender.com/api/health/` and `https://<your-api>.onrender.com/api/docs/`.
 
 ---
@@ -105,22 +118,29 @@ Check it works: open `https://<your-api>.onrender.com/api/health/` and `https://
 
 ---
 
-## Step 4 (optional): Real emails and required verification
+## Step 4: Email verification
 
-Without SMTP, verification and password-reset emails are only printed to the Render log. To send real emails (Gmail example):
-```
-EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
-EMAIL_HOST=smtp.gmail.com
-EMAIL_PORT=587
-EMAIL_USE_TLS=True
-EMAIL_HOST_USER=yourproject@gmail.com
-EMAIL_HOST_PASSWORD=<16-character app password>
-DEFAULT_FROM_EMAIL=Campus Connect <yourproject@gmail.com>
-```
-Once emails arrive, you can require verification before students sell, buy or message:
-```
-REQUIRE_EMAIL_VERIFICATION=True
-```
+New students must open the link in their verification email before they can sell, buy or message (`REQUIRE_EMAIL_VERIFICATION=True` is the default). Without email settings, emails are only printed in the Render log, so students never receive them.
+
+**Send real emails (Gmail example):**
+1. Use a Gmail account for the project. Turn on **2-Step Verification**, then create an **App password** at https://myaccount.google.com/apppasswords.
+2. In Render → web service → **Environment**, add:
+   ```
+   EMAIL_HOST=smtp.gmail.com
+   EMAIL_PORT=587
+   EMAIL_HOST_USER=yourproject@gmail.com
+   EMAIL_HOST_PASSWORD=<16-letter app password>
+   ```
+   The sender becomes `Campus Connect <yourproject@gmail.com>` automatically. `FRONTEND_URL` must be your Vercel URL, because the links in the emails open it.
+3. Test from the Render **Shell**. On the free plan, put the same values in your local `backend/.env` and run it on your computer: that checks the settings, but not Render's own network.
+   ```bash
+   python manage.py check_email you@example.com
+   ```
+   It shows the settings in use and explains failures (wrong app password, blocked port…).
+
+If `check_email` cannot connect to the mail server from Render, the hosting plan may block outgoing email ports (see Render's "Free instance limitations" page). Then do one of these:
+- verify students yourself: Django admin → Users → select them → **Mark email as verified**;
+- or turn the requirement off: `REQUIRE_EMAIL_VERIFICATION=False`.
 
 ---
 
@@ -133,6 +153,8 @@ Tick each item using the deployed URLs:
 - [ ] `https://<api>/admin/` lets you log in as the superuser
 - [ ] The Vercel home page loads; the statistics under the hero show numbers
 - [ ] Marketplace lists products; search and a category filter work
+- [ ] A misspelled search (e.g. `calculater`) shows "Showing results for calculator"; typing in the search box shows suggestions
+- [ ] Registering a new student sends the verification email; its link opens the Vercel site and says "You're verified!"
 - [ ] Register a new student with a college email → you land on the dashboard
 - [ ] Sell an item with a photo → the photo appears on the product page
 - [ ] "Write with AI" fills in a description (proves the Gemini key works)

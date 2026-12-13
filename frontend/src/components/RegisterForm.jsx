@@ -35,9 +35,9 @@ export default function RegisterForm() {
     setSubmitting(true);
     setServerError('');
     try {
-      const { loggedIn } = await register(values);
+      const { loggedIn, detail, emailSent } = await register(values);
       if (loggedIn) {
-        toast('Welcome to Campus Connect! Check your inbox to verify your email.');
+        toast(detail || 'Welcome to Campus Connect! Check your inbox to verify your email.', emailSent === false ? 'info' : 'success');
         navigate('/dashboard', { replace: true });
       } else {
         toast('Account created! Please log in.');

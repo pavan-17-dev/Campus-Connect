@@ -24,6 +24,11 @@
 .cc-detail-price s { color: var(--cc-muted); }
 .cc-detail-meta { display: flex; flex-wrap: wrap; gap: 0.5rem 1.1rem; margin-top: 0.9rem; color: var(--cc-muted); font-size: 0.88rem; }
 .cc-detail-meta i { margin-right: 0.35rem; color: var(--cc-primary); }
+.cc-qty-row { display: flex; align-items: center; gap: 0.5rem 0.75rem; flex-wrap: wrap; margin-bottom: 0.25rem; }
+.cc-qty { width: auto; flex-wrap: nowrap; }
+.cc-qty .btn { padding: 0.35rem 0.65rem; }
+.cc-qty input { flex: 0 0 3.5rem; width: 3.5rem; padding-left: 0.25rem; padding-right: 0.25rem; -moz-appearance: textfield; }
+.cc-qty input::-webkit-outer-spin-button, .cc-qty input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .cc-safety { display: flex; gap: 0.6rem; align-items: flex-start; margin-top: 1.25rem; padding: 0.8rem 1rem; border-radius: 10px; background: #f0fdf4; color: #166534; font-size: 0.85rem; }
 .cc-seller-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 1.1rem; }
 .cc-seller-stats div { background: var(--cc-bg); border-radius: 10px; padding: 0.65rem 0.8rem; display: flex; flex-direction: column; }

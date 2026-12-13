@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Count, Q
 from django_filters.rest_framework import DjangoFilterBackend
 from django.shortcuts import get_object_or_404
@@ -14,6 +15,7 @@ from accounts.serializers import PublicUserSerializer
 
 from .filters import ProductFilter
 from .models import Category, Product, ProductImage, ProductReport, WishlistItem
+from . import search
 from .permissions import IsSellerOrReadOnly
 from .serializers import (
     CategorySerializer,
@@ -22,6 +24,7 @@ from .serializers import (
     ProductReportSerializer,
     ProductSerializer,
     ProductStatusSerializer,
+    ProductSuggestionSerializer,
 )
 
 ACTIVE_ORDER_STATUSES = ("pending", "accepted")
@@ -80,6 +83,60 @@ class ProductViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(seller=self.request.user)
+
+    # ---- Search ----------------------------------------------------------- #
+    def list(self, request, *args, **kwargs):
+        """
+        With `?search=`, the response also has:
+        - `search`: {query, corrected_query, related_reason}. `corrected_query` is set
+          when nothing matched as typed but the spelling-corrected search did
+          ("calculater" -> "calculator"); the results are for the corrected words.
+        - `related_results`: similar available listings when nothing matched at all
+          (`related_reason` "similar"), or popular ones if nothing is similar ("popular").
+        """
+        query = request.query_params.get("search", "").strip()
+        if not query:
+            return super().list(request, *args, **kwargs)
+        queryset = self.filter_queryset(self.get_queryset())
+        info = {"query": query, "corrected_query": None, "related_reason": None}
+        related = []
+        if not queryset.exists():
+            unsearched = self._filter_without_search(self.get_queryset())
+            corrected = search.correct_query(query)
+            if corrected:
+                fixed = search.apply_search(unsearched, corrected)
+                if fixed.exists():
+                    queryset, info["corrected_query"] = fixed, corrected
+            if info["corrected_query"] is None:
+                related, info["related_reason"] = search.related_products(unsearched.available(), corrected or query)
+        page = self.paginate_queryset(queryset)
+        response = self.get_paginated_response(self.get_serializer(page, many=True).data)
+        response.data["search"] = info
+        response.data["related_results"] = self.get_serializer(related, many=True).data
+        return response
+
+    def _filter_without_search(self, queryset):
+        """Apply the category/price/condition filters and ordering, but not the search words."""
+        for backend in self.filter_backends:
+            if backend is not filters.SearchFilter:
+                queryset = backend().filter_queryset(self.request, queryset, self)
+        return queryset
+
+    @extend_schema(
+        summary="Search-box suggestions (tolerates spelling mistakes)",
+        parameters=[OpenApiParameter("q", str, description="What the student has typed so far (2+ characters)")],
+    )
+    @action(detail=False, methods=["get"], pagination_class=None, filter_backends=[])
+    def suggestions(self, request):
+        query = request.query_params.get("q", "").strip()[:100]
+        items, corrected = [], None
+        if len(query) >= 2:
+            items, corrected = search.suggestions(self.get_queryset().available(), query, limit=_limit(request, default=6, maximum=10))
+        return Response({
+            "query": query,
+            "corrected_query": corrected,
+            "results": ProductSuggestionSerializer(items, many=True, context=self.get_serializer_context()).data,
+        })
 
     def perform_destroy(self, instance):
         if instance.orders.filter(status__in=ACTIVE_ORDER_STATUSES).exists():
@@ -160,14 +217,19 @@ class ProductViewSet(viewsets.ModelViewSet):
             return Response({"detail": "Only the seller can modify this listing."}, status=status.HTTP_403_FORBIDDEN)
         serializer = ProductStatusSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        if product.orders.filter(status="accepted").exists():
-            return Response(
-                {"detail": "This item has an accepted order. Complete or cancel that order to change its status."},
-                status=status.HTTP_409_CONFLICT,
-            )
-        product.status = serializer.validated_data["status"]
-        product.save(update_fields=["status", "updated_at"])
-        return Response(self.get_serializer(product).data)
+        with transaction.atomic():
+            product = Product.objects.select_for_update().get(pk=product.pk)
+            new_status = serializer.validated_data["status"]
+            # Accepted orders already took their units out of stock, so the only unsafe
+            # change is putting a listing with no units left back on sale.
+            if new_status == Product.Status.AVAILABLE and product.quantity == 0:
+                return Response(
+                    {"detail": "No units are left. Edit the listing to add stock, or wait for an accepted order to be cancelled."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            product.status = new_status
+            product.save(update_fields=["status", "updated_at"])
+        return Response(self.get_serializer(self.get_object()).data)
 
     # ---- Reports ---------------------------------------------------------- #
     @extend_schema(summary="Report a listing to administrators", request=ProductReportSerializer, responses={201: ProductReportSerializer})

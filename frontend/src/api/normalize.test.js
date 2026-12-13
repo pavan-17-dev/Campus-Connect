@@ -13,6 +13,7 @@ const apiProduct = {
   condition_display: 'Like New',
   status: 'available',
   is_available: true,
+  quantity: 3,
   location: 'CSE Block',
   campus: 'BMS College of Engineering',
   seller: { id: 3, name: 'Priya Nair', avatar: 'PN', college: 'BMS College of Engineering', joined: '2026-01-01', listings: 2 },
@@ -33,6 +34,7 @@ describe('normalizeProduct', () => {
       category: 'electronics',
       condition: 'Like New',
       available: true,
+      quantity: 3,
       postedAt: '2026-11-20T10:00:00Z',
       images: ['http://localhost:8000/media/a.jpg'],
     });
@@ -50,8 +52,8 @@ describe('normalizeUser / normalizeOrder / normalizeConversation', () => {
     expect(normalizeUser({ id: 1, full_name: 'A B', student_id: 'X1', is_admin: false, is_email_verified: true, year_of_study: 2 }))
       .toMatchObject({ fullName: 'A B', studentId: 'X1', isAdmin: false, isEmailVerified: true, yearOfStudy: 2 });
 
-    const order = normalizeOrder({ id: 5, product: null, product_title: 'Lamp', total_price: '550.00', status: 'pending', can_cancel: true, buyer: {}, seller: {} });
-    expect(order).toMatchObject({ id: 5, product: null, productTitle: 'Lamp', totalPrice: 550, canCancel: true });
+    const order = normalizeOrder({ id: 5, product: null, product_title: 'Lamp', quantity: 2, unit_price: '275.00', total_price: '550.00', status: 'pending', can_cancel: true, buyer: {}, seller: {} });
+    expect(order).toMatchObject({ id: 5, product: null, productTitle: 'Lamp', quantity: 2, unitPrice: 275, totalPrice: 550, canCancel: true });
 
     const convo = normalizeConversation({
       id: 9, product: null, unread_count: 2, participant: { id: 3, name: 'Priya' },

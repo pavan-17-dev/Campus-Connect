@@ -42,7 +42,7 @@ export const register = async (values) => {
       confirm_password: values.confirmPassword,
     });
     tokenStorage.set(data, true);
-    return { user: normalizeUser(data.user), loggedIn: true };
+    return { user: normalizeUser(data.user), loggedIn: true, detail: data.detail, emailSent: data.verification_email_sent !== false };
   }
   await delay(800);
   return { user: { ...values, password: undefined }, loggedIn: false };

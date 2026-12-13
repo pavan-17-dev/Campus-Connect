@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import ChatWindow from '../components/ChatWindow';
+import VerifyEmailBanner from '../components/VerifyEmailBanner';
 import Loader from '../components/Loader';
 import { USE_API, getErrorMessage } from '../api/axios';
 import { useToast } from '../context/ToastContext';
@@ -141,6 +142,7 @@ export default function Messages() {
 
   return (
     <div className="container py-4">
+      <VerifyEmailBanner compact />
       <div className={`cc-messenger ${mobileChatOpen ? 'show-chat' : ''}`}>
         <aside className="cc-convo-list">
           <div className="cc-convo-head">

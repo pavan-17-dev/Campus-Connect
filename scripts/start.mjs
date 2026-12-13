@@ -16,6 +16,8 @@ console.log('   API docs:     http://localhost:8000/api/docs/');
 console.log('   Django admin: http://localhost:8000/admin/');
 console.log('   Press Ctrl+C to stop.\n');
 
+// Links in emails (verify email, reset password) must open this one-server address.
+process.env.FRONTEND_URL ||= 'http://localhost:8000';
 const server = run('api', python(), ['manage.py', 'runserver', '8000'], BACKEND);
 server.on('exit', (code) => process.exit(code ?? 0));
 const stop = () => {

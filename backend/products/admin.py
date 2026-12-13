@@ -28,7 +28,7 @@ class ProductImageInline(admin.TabularInline):
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
-    list_display = ["title", "price", "category", "seller", "condition", "status", "is_featured", "campus", "created_at"]
+    list_display = ["title", "price", "quantity", "category", "seller", "condition", "status", "is_featured", "campus", "created_at"]
     list_filter = ["status", "condition", "category", "is_featured", "created_at"]
     list_editable = ["status", "is_featured"]
     search_fields = ["title", "description", "seller__email", "seller__full_name", "campus", "location"]

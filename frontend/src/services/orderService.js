@@ -12,11 +12,13 @@ const unpage = (data) => (Array.isArray(data) ? data : data.results);
 
 // ---- Sample-data mode (no backend) --------------------------------------- //
 const KEY = 'cc_sample_orders';
-const sampleOrder = (id, product, role, status, daysAgo) => ({
+const sampleOrder = (id, product, role, status, daysAgo, quantity = 1) => ({
   id,
   product: { id: product.id, name: product.name, image: product.images[0], status: product.available ? 'available' : 'sold', location: product.location },
   productTitle: product.name,
-  totalPrice: product.price,
+  quantity,
+  unitPrice: product.price,
+  totalPrice: product.price * quantity,
   status,
   statusDisplay: status[0].toUpperCase() + status.slice(1),
   note: '',
@@ -67,14 +69,15 @@ const refreshFlags = (o) => ({
 
 // ---- Public API ---------------------------------------------------------- //
 /** POST /api/orders/ */
-export const placeOrder = async (product, note = '') => {
-  if (USE_API) return normalizeOrder((await api.post('/orders/', { product: product.id, note })).data);
+export const placeOrder = async (product, note = '', quantity = 1) => {
+  if (USE_API) return normalizeOrder((await api.post('/orders/', { product: product.id, note, quantity })).data);
   await delay();
   const orders = readSample();
   if (orders.some((o) => o.product?.id === product.id && o.role === 'buyer' && ['pending', 'accepted'].includes(o.status))) {
     throw new Error('You already have an active order for this product.');
   }
-  const order = { ...sampleOrder(Date.now(), product, 'buyer', 'pending', 0), note };
+  if (quantity > (product.quantity ?? 1)) throw new Error(`Only ${product.quantity ?? 1} available.`);
+  const order = { ...sampleOrder(Date.now(), product, 'buyer', 'pending', 0, quantity), note };
   writeSample([order, ...orders]);
   return order;
 };

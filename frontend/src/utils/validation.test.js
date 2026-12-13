@@ -38,10 +38,19 @@ describe('validateRegister', () => {
 });
 
 describe('validateProduct', () => {
-  const product = { name: 'Casio Calculator', description: 'Exam approved, used for one semester.', category: 'electronics', price: '750', condition: 'Good', images: [{}], location: 'CSE Block' };
+  const product = { name: 'Casio Calculator', description: 'Exam approved, used for one semester.', category: 'electronics', price: '750', quantity: '1', condition: 'Good', images: [{}], location: 'CSE Block' };
 
   it('accepts a valid listing', () => {
     expect(validateProduct(product)).toEqual({});
+  });
+
+  it('checks the quantity: 1 to 100 whole units, 0 only when kept unchanged', () => {
+    expect(validateProduct({ ...product, quantity: '' }).quantity).toMatch(/required/);
+    expect(validateProduct({ ...product, quantity: '0' }).quantity).toMatch(/at least 1/);
+    expect(validateProduct({ ...product, quantity: '2.5' }).quantity).toMatch(/whole number/);
+    expect(validateProduct({ ...product, quantity: '101' }).quantity).toMatch(/whole number/);
+    expect(validateProduct({ ...product, quantity: '4' })).toEqual({});
+    expect(validateProduct({ ...product, quantity: '0' }, 0, 0)).toEqual({}); // all units reserved, left as is
   });
 
   it('requires a positive, realistic price', () => {

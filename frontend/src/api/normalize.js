@@ -32,6 +32,7 @@ export const normalizeProduct = (p) => {
     conditionCode: p.condition,
     status: p.status,
     available: p.is_available,
+    quantity: p.quantity ?? 1, // units still available (0 = all reserved or sold)
     images: images.length ? images : [placeholderImage(categoryName || p.title)],
     imageObjects: p.images || [],
     seller: normalizeSeller(p.seller),
@@ -76,6 +77,8 @@ export const normalizeOrder = (o) => ({
     location: o.product.location,
   },
   productTitle: o.product_title,
+  quantity: o.quantity ?? 1,
+  unitPrice: num(o.unit_price),
   totalPrice: num(o.total_price),
   status: o.status,
   statusDisplay: o.status_display,

@@ -30,6 +30,18 @@ SELLERS = [
     ("ananya.gupta@msrit.edu", "Ananya Gupta", "MS Ramaiah Institute of Technology", "1MS23IS045"),
 ]
 
+# Descriptions used before listings had a quantity (updated on older demo databases).
+OLD_DESCRIPTIONS = {
+    "Classmate Notebooks – Pack of 6 (Unused)": "Six brand-new Classmate long notebooks, 172 pages each, single line. Bought extra at the start of the semester. Sealed pack.",
+    "White Lab Coat – Full Sleeves (Size M)": "Cotton full-sleeve lab coat, size M, suitable for chemistry and biotech labs. Washed and ironed, with three pockets. College logo has been removed.",
+}
+
+# Listings with more than one unit (every other listing has 1).
+STOCK = {
+    "Classmate Notebooks – Pack of 6 (Unused)": 4,
+    "White Lab Coat – Full Sleeves (Size M)": 2,
+}
+
 # (title, price, original, category, condition, seller index, location, status, featured, days ago, description)
 PRODUCTS = [
     ("Engineering Mathematics – B.S. Grewal (44th Ed.)", 450, 1150, "books", "good", 0, "Main Library Entrance", "available", True, 3,
@@ -41,7 +53,7 @@ PRODUCTS = [
     ("Wildcraft College Backpack – 35L", 900, 2199, "accessories", "like_new", 3, "Food Court, Ring Road Campus", "available", True, 2,
      "Wildcraft 35L laptop backpack with padded 15.6 inch compartment, rain cover and bottle pockets. Used for a few months. No tears and all zips work perfectly."),
     ("White Lab Coat – Full Sleeves (Size M)", 250, 550, "clothing", "good", 4, "Chemistry Lab, Block A", "available", True, 7,
-     "Cotton full-sleeve lab coat, size M, suitable for chemistry and biotech labs. Washed and ironed, with three pockets. College logo has been removed."),
+     "Two cotton full-sleeve lab coats, size M, suitable for chemistry and biotech labs. Washed and ironed, with three pockets each. College logo has been removed. Price is per coat."),
     ("Engineering Drawing Instrument Box + Mini Drafter", 600, 1400, "stationery", "like_new", 5, "Mechanical Block Lobby", "available", True, 4,
      "Complete engineering drawing kit: Omega mini drafter, compass set, set squares, protractor, clutch pencils and a sheet container. Everything needed for Engineering Graphics."),
     ("Sony WH-CH720N Noise Cancelling Headphones", 5200, 9990, "electronics", "like_new", 1, "Girls Hostel Reception", "available", False, 0,
@@ -59,7 +71,7 @@ PRODUCTS = [
     ("College Fest Hoodie – Navy Blue (Size L)", 400, 899, "clothing", "like_new", 1, "Student Activity Centre", "available", False, 13,
      "Official college fest hoodie, fleece-lined, size L. Worn twice. Super comfortable for winter mornings and 8 AM lectures."),
     ("Classmate Notebooks – Pack of 6 (Unused)", 220, 360, "stationery", "new", 3, "Stationery Shop Corner", "available", False, 0,
-     "Six brand-new Classmate long notebooks, 172 pages each, single line. Bought extra at the start of the semester. Sealed pack."),
+     "Brand-new Classmate long notebooks, six per pack, 172 pages each, single line. Bought extra at the start of the semester. Four sealed packs available; the price is per pack."),
     ("Redmi Note 12 Pro – 8GB/128GB", 11500, 21999, "electronics", "good", 4, "ECE Block Canteen", "sold", False, 15,
      "Redmi Note 12 Pro 5G in Onyx Black with 8GB RAM and 128GB storage. Screen guard and case applied since day one. Box and charger included."),
     ("Fastrack Analog Watch – Unisex", 650, 1595, "accessories", "good", 5, "Admin Block", "available", False, 11,
@@ -142,9 +154,16 @@ class Command(BaseCommand):
                 defaults={
                     "description": description, "price": Decimal(price), "original_price": Decimal(original),
                     "category": categories[cat], "condition": condition, "location": location,
-                    "status": status, "is_featured": featured,
+                    "status": status, "is_featured": featured, "quantity": STOCK.get(title, 1),
                 },
             )
+            if not created and title in STOCK and product.quantity == 1 and not product.orders.exists():
+                # Databases seeded before listings had a quantity get the demo stock too.
+                changes = {"quantity": STOCK[title]}
+                if product.description == OLD_DESCRIPTIONS.get(title):  # not edited by hand
+                    changes["description"] = description
+                Product.objects.filter(pk=product.pk).update(**changes)
+                product.quantity = STOCK[title]
             if created:
                 Product.objects.filter(pk=product.pk).update(created_at=now - timedelta(days=days, hours=seller_idx))
                 if not options["no_images"]:

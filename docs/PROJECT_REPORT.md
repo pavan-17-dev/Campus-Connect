@@ -28,7 +28,7 @@ Every semester, college students spend large sums on textbooks, calculators, lab
 
 A Google Gemini integration helps sellers write clear product descriptions and answers shoppers' questions in a chat assistant. The API key never leaves the server.
 
-The system uses a React single-page application and a Django REST Framework API backed by PostgreSQL. It is secured with JWT authentication, role- and object-level permissions, rate limiting and server-side validation. It is covered by 194 automated tests, including the complete buyer–seller workflow in a real browser.
+The system uses a React single-page application and a Django REST Framework API backed by PostgreSQL. It is secured with JWT authentication, role- and object-level permissions, rate limiting and server-side validation. It is covered by 244 automated tests, including the complete buyer–seller workflow in a real browser.
 
 ---
 
@@ -61,9 +61,9 @@ Students currently trade used items through WhatsApp groups, notice boards and g
 
 ## 4. Objectives
 
-1. Allow only students with a college email to register, with optional email-link verification.
+1. Allow only students with a college email to register, and require them to confirm it through an emailed link before trading.
 2. Let students list items with photos, price, condition, category and pickup location, and edit, mark as sold or delete them.
-3. Provide search, category, price, condition and availability filters, and sorting by price and date.
+3. Provide forgiving search (spelling correction, suggestions and similar items), category, price, condition and availability filters, and sorting by price and date.
 4. Provide private buyer–seller messaging without exposing phone numbers or emails.
 5. Implement an order workflow (request → accept/reject → complete/cancel) that can never sell one item twice.
 6. Notify users about order updates and new messages.
@@ -91,11 +91,11 @@ None of these verify that the other person is a student, track an agreed sale, o
 
 Campus Connect is a dedicated, student-only marketplace:
 
-- **Verified community:** college-email registration, optional email verification (`REQUIRE_EMAIL_VERIFICATION`), and student/administrator roles.
-- **Structured listings:** 9 categories, 4 conditions, up to 5 photos, availability status (available / reserved / sold), and pickup location.
-- **Discovery:** keyword search plus filters for category, price, condition and availability; sorting; pagination; featured, related and personalised listings; seller profile pages.
+- **Verified community:** college-email registration, email-link verification that is required before selling, buying or messaging (`REQUIRE_EMAIL_VERIFICATION`, on by default), and student/administrator roles.
+- **Structured listings:** 9 categories, 4 conditions, up to 5 photos, a quantity of 1–100 units per listing, availability status (available / reserved / sold), and pickup location.
+- **Discovery:** keyword search with suggestions while typing, automatic spelling correction ("calculater" → "calculator") and similar items when nothing matches; filters for category, price, condition and availability; sorting; pagination; featured, related and personalised listings; seller profile pages.
 - **Private messaging:** conversations linked to a product; contact details are never shown.
-- **Order workflow:** request to buy → seller accepts (item reserved) → campus pickup → seller marks completed (item sold). Database transactions and row locks prevent double selling.
+- **Order workflow:** request to buy a number of units → seller accepts (units taken from stock; the listing is reserved when none are left) → campus pickup → seller marks completed (sold when every unit is gone). Database transactions and row locks prevent selling more units than exist.
 - **Notifications:** a bell icon with unread count for every order event and new message.
 - **Wishlist** saved on the server, so it is available on any device.
 - **AI assistance:** "Write with AI" drafts a description that the student reviews before publishing; a floating assistant recommends real listings and answers questions.
@@ -141,17 +141,17 @@ Students (who act as buyers and sellers), administrators, and visitors (browse o
 |---|---|---|
 | FR1 | Students register with name, college email, college, student ID and password | `accounts` · Register page |
 | FR2 | Only academic email domains are accepted (configurable) | `accounts/validators.py` |
-| FR3 | A verification link is emailed; optionally only verified students can sell, buy and message | `accounts` · `IsVerifiedStudent` |
+| FR3 | A verification link is emailed; only verified students can sell, buy and message (on by default, configurable) | `accounts` · `IsVerifiedStudent` · VerifyEmailBanner |
 | FR4 | Login with email and password; JWT access + refresh tokens; logout blacklists the token | `accounts` · `api/axios.js` |
 | FR5 | Students view and edit their profile (college, student ID, department, year, phone, photo, bio) and change their password | `/api/auth/profile/` · Dashboard |
 | FR6 | Forgot password emails a reset link; the reset page sets a new password | `/api/auth/password-reset/` · ResetPassword page |
-| FR7 | Students create listings with up to 5 photos | `products` · Sell page |
+| FR7 | Students create listings with up to 5 photos and a quantity of 1–100 units | `products` · Sell page |
 | FR8 | Sellers edit, change availability of, and delete only their own listings | `IsSellerOrReadOnly` · Edit page, My Listings |
-| FR9 | Anyone can browse, search, filter and sort listings | `ProductFilter` · Marketplace |
+| FR9 | Anyone can browse, search, filter and sort listings; search suggests titles while typing, corrects misspelt words and shows similar items when nothing matches | `ProductFilter` · `products/search.py` · SearchBar, Marketplace |
 | FR10 | Product page shows photos, price in ₹, condition, category, seller, campus, date, related items | ProductDetails page |
 | FR11 | Buyers save items to a wishlist that syncs across devices | `/api/wishlist/` |
 | FR12 | Buyers contact sellers; only participants can read a conversation | `messaging` · Messages page |
-| FR13 | Buyers place an order request; they can't buy their own or an unavailable item | `orders/services.py` |
+| FR13 | Buyers request one or more units; they can't buy their own item, an unavailable item or more units than are in stock | `orders/services.py` |
 | FR14 | Sellers accept or reject; buyers cancel; sellers mark completed | `orders` · Dashboard → My Orders |
 | FR15 | Both parties see order history | `/orders/my-orders/`, `/orders/seller-orders/` |
 | FR16 | Users get notifications for order events and new messages | `notifications` · bell icon |
@@ -179,7 +179,7 @@ Students (who act as buyers and sellers), administrators, and visitors (browse o
 | Performance | Fast lists | Pagination (12/page), database indexes, `select_related`/`prefetch_related` |
 | Maintainability | Organised code | Separate Django apps; React components, pages and services; service layer for business rules |
 | Portability | Runs anywhere | Environment-based settings; same code locally and on Render |
-| Testability | Automated tests | 152 backend + 26 frontend unit + 16 browser tests |
+| Testability | Automated tests | 189 backend + 36 frontend unit + 19 browser tests |
 
 ---
 
@@ -228,8 +228,8 @@ flowchart LR
 | Module | Backend app | Frontend | Responsibilities |
 |---|---|---|---|
 | **Accounts** | `accounts` | Login, Register, ForgotPassword, ResetPassword, VerifyEmail, Dashboard (profile) | Custom `User` with email login and roles; one-to-one `StudentProfile`; registration with college-email check; JWT login/logout/refresh; email verification; profile and password management; admin user management |
-| **Products** | `products` | Home, Marketplace, Categories, ProductDetails, Sell, EditProduct, SellerProfile, Wishlist | Categories (seeded by migration), listings, multiple images, filters/search/sort, availability, featured/related/recommended, seller pages, wishlist (M2M), reports |
-| **Orders** | `orders` | ProductDetails (Request to Buy), Dashboard → My Orders | Order lifecycle with transactional, concurrency-safe state changes; buyer and seller histories |
+| **Products** | `products` | Home, Marketplace, Categories, ProductDetails, Sell, EditProduct, SellerProfile, Wishlist | Categories (seeded by migration), listings with stock quantity, multiple images, filters/search/sort with spelling correction and similar-item fallback, availability, featured/related/recommended, seller pages, wishlist (M2M), reports |
+| **Orders** | `orders` | ProductDetails (Request to Buy), Dashboard → My Orders | Order lifecycle for one or many units with transactional, concurrency-safe stock and state changes; buyer and seller histories |
 | **Messaging** | `messaging` | Messages, ChatWindow | Private conversations per user pair (and product); messages with read status; polling for new messages; unread counts |
 | **Notifications** | `notifications` | NotificationBell, Dashboard → Notifications | Stored notifications for order events and messages; unread count; mark read; delete |
 | **AI features** | `ai_features` | ProductForm ("Write with AI"), AIAssistant | Gemini wrapper with timeouts and error mapping; description generator; shopping assistant grounded in real listings; rate limits |
@@ -466,6 +466,7 @@ classDiagram
         +Decimal original_price
         +str condition
         +str status
+        +int quantity
         +str location
         +str campus
         +bool is_featured
@@ -566,11 +567,11 @@ sequenceDiagram
     participant DB as PostgreSQL
 
     Buyer->>UI: Click "Request to Buy"
-    UI->>API: POST /api/orders/ {product} + JWT
+    UI->>API: POST /api/orders/ {product, quantity} + JWT
     API->>API: Authenticate token, check permission
-    API->>SVC: place_order(buyer, product_id)
+    API->>SVC: place_order(buyer, product_id, quantity)
     SVC->>DB: BEGIN, then SELECT product FOR UPDATE
-    alt own product / not available / duplicate
+    alt own product / not available / too many units / duplicate
         SVC-->>API: 403 / 409 error
         API-->>UI: {"detail": "..."}
         UI-->>Buyer: Error message
@@ -586,14 +587,15 @@ sequenceDiagram
     UI->>API: POST /api/orders/{id}/accept/
     API->>SVC: accept_order(order_id, seller)
     SVC->>DB: BEGIN, lock product row, then order row
-    SVC->>DB: order → accepted, product → reserved
-    SVC->>DB: other pending orders → rejected
+    SVC->>DB: order → accepted, stock -= quantity
+    SVC->>DB: stock 0 → product reserved
+    SVC->>DB: pending orders asking for more than is left → rejected
     SVC->>DB: notifications to buyer(s), then COMMIT
     API-->>UI: 200 order (accepted)
     Note over Buyer,Seller: Meet at the campus pickup point, pay in person
     Seller->>UI: "Mark completed"
     UI->>API: POST /api/orders/{id}/complete/
-    API->>SVC: complete_order → product sold, buyer notified
+    API->>SVC: complete_order → buyer notified; product sold once no units are left
 ```
 
 ### 17.2 AI product description
@@ -656,7 +658,7 @@ The database has 12 application tables in PostgreSQL. Full details are in [**DAT
 | accounts_user | id PK, email UK, username UK, password (hash), full_name, role, is_email_verified, is_active, date_joined |
 | accounts_studentprofile | id PK, user_id FK UK, college, student_id (unique if set), department, year_of_study, phone, profile_picture, bio |
 | products_category | id PK, name UK, slug UK, description, icon, image |
-| products_product | id PK, title, description, price (>0), original_price, category_id FK, seller_id FK, condition, status, location, campus, is_featured, created_at, updated_at |
+| products_product | id PK, title, description, price (>0), original_price, quantity (0–100), category_id FK, seller_id FK, condition, status, location, campus, is_featured, created_at, updated_at |
 | products_productimage | id PK, product_id FK, image, uploaded_at |
 | products_wishlistitem | id PK, user_id FK, product_id FK, UNIQUE(user, product) |
 | products_productreport | id PK, product_id FK, reporter_id FK, reason, details, is_resolved |
@@ -672,7 +674,7 @@ The database has 12 application tables in PostgreSQL. Full details are in [**DAT
 
 ## 19. API documentation
 
-The REST API has **55 endpoints (66 operations)** under `/api/`. Interactive documentation is generated from the code:
+The REST API has **56 endpoints (67 operations)** under `/api/`. Interactive documentation is generated from the code:
 - **Swagger UI:** `/api/docs/` · **ReDoc:** `/api/redoc/` · **OpenAPI schema:** `/api/schema/`
 - Full reference with request/response examples: [backend/README.md → API reference](../backend/README.md#api-reference)
 
@@ -680,11 +682,11 @@ The REST API has **55 endpoints (66 operations)** under `/api/`. Interactive doc
 |---|---|
 | Auth | `POST /auth/register/`, `/auth/login/`, `/auth/logout/`, `/auth/token/refresh/`, `GET/PATCH /auth/profile/`, `POST /auth/change-password/`, `/auth/password-reset/` (+ `/confirm/`), `/auth/verify-email/` (+ `/resend/`) |
 | Categories | `GET /categories/`, `/categories/<slug>/`, `/categories/<slug>/products/` |
-| Products | `GET/POST /products/`, `GET/PUT/PATCH/DELETE /products/<id>/`, `/products/my-products/`, `/products/featured/`, `/products/<id>/related/`, `POST /products/<id>/images/`, `DELETE /products/<id>/images/<image_id>/`, `PATCH /products/<id>/status/`, `POST /products/<id>/report/` |
+| Products | `GET/POST /products/` (search results include `search.corrected_query` and `related_results`), `GET /products/suggestions/?q=`, `GET/PUT/PATCH/DELETE /products/<id>/`, `/products/my-products/`, `/products/featured/`, `/products/<id>/related/`, `POST /products/<id>/images/`, `DELETE /products/<id>/images/<image_id>/`, `PATCH /products/<id>/status/`, `POST /products/<id>/report/` |
 | Sellers | `GET /sellers/<id>/`, `/sellers/<id>/products/` |
 | Wishlist | `GET/POST /wishlist/`, `DELETE /wishlist/<product_id>/` |
 | Recommendations | `GET /recommendations/?categories=…` |
-| Orders | `GET/POST /orders/`, `/orders/my-orders/`, `/orders/seller-orders/`, `/orders/<id>/`, `POST /orders/<id>/accept|reject|cancel|complete/` |
+| Orders | `GET/POST /orders/` (`{product, quantity}`), `/orders/my-orders/`, `/orders/seller-orders/`, `/orders/<id>/`, `POST /orders/<id>/accept|reject|cancel|complete/` |
 | Messages | `POST /messages/`, `GET/POST /messages/conversations/`, `GET/POST /messages/<id>/`, `POST /messages/<id>/read/`, `GET /messages/unread-count/` |
 | Notifications | `GET /notifications/`, `/notifications/unread-count/`, `POST /notifications/<id>/read/`, `/notifications/read-all/`, `DELETE /notifications/<id>/` |
 | AI | `POST /ai/generate-description/`, `POST /ai/assistant/` |
@@ -728,12 +730,12 @@ The floating "Ask AI" chat sends the question (and up to the last 10 turns) to `
 ### 21.1 Test strategy
 | Level | Tool | Count | What it covers |
 |---|---|---|---|
-| Backend unit/API | Django test runner + DRF `APITestCase` on PostgreSQL | **152** | Every endpoint, permissions, validation, database constraints, transactions, concurrency, AI error handling |
+| Backend unit/API | Django test runner + DRF `APITestCase` on PostgreSQL | **189** | Every endpoint, permissions, validation, database constraints, transactions, concurrency, stock quantities, search correction, email verification, AI error handling |
 | Backend integration | `core/tests/test_workflow.py` | (included above) | The full 10-step workflow through the API with real JWT login |
-| Frontend unit | Vitest + React Testing Library | **26** | Validation, formatting, API normalisers, error parsing, LoginForm, ProductCard, FilterSidebar |
-| End-to-end | Playwright (Chromium) | **16** | 10-step workflow through the real UI, wishlist sync, editing, seller profile, contact, profile/password, email links, routes, admin access, phone layouts |
+| Frontend unit | Vitest + React Testing Library | **36** | Validation, formatting, API normalisers, error parsing, fuzzy matching, LoginForm, ProductCard, FilterSidebar, SearchBar |
+| End-to-end | Playwright (Chromium) | **19** | 10-step workflow through the real UI (with email verification), multi-unit orders, search correction, wishlist sync, editing, seller profile, contact, profile/password, email links, routes, admin access, phone layouts |
 
-All 194 tests pass. How to run them: [TESTING.md](TESTING.md).
+All 244 tests pass. How to run them: [TESTING.md](TESTING.md).
 
 ### 21.2 Representative test cases
 
@@ -757,10 +759,10 @@ All 194 tests pass. How to run them: [TESTING.md](TESTING.md).
 | TC16 | Sort | `ordering=price` / `-price` / default | Cheapest / dearest / newest first | Pass |
 | TC17 | Buy own product | POST order for own listing | 403 "You cannot buy your own product" | Pass |
 | TC18 | Duplicate order | Same buyer orders twice | 409 | Pass |
-| TC19 | Accept order | Seller accepts | Order accepted, product reserved, others rejected | Pass |
-| TC20 | Concurrent accepts | Two threads accept two orders for one item | Exactly one accepted, the other gets 409, no deadlock | Pass |
-| TC21 | Cancel accepted order | Buyer cancels | Order cancelled, product available again | Pass |
-| TC22 | Complete order | Seller completes | Product sold, buyer notified | Pass |
+| TC19 | Accept order | Seller accepts the only unit | Order accepted, product reserved, others rejected | Pass |
+| TC20 | Concurrent accepts | Two threads accept two orders for the last unit | Exactly one accepted, the other gets 409, no deadlock | Pass |
+| TC21 | Cancel accepted order | Buyer cancels | Order cancelled, units back in stock, product available again | Pass |
+| TC22 | Complete order | Seller completes | Buyer notified; product sold when no units are left | Pass |
 | TC23 | Read someone else's order/chat | Third student requests it | 404 | Pass |
 | TC24 | Spoof message sender | Body contains another `sender` | Message saved with the real sender | Pass |
 | TC25 | Notifications | Place, accept, complete order; send messages | Correct recipient per event; unread messages collapse into one | Pass |
@@ -770,6 +772,11 @@ All 194 tests pass. How to run them: [TESTING.md](TESTING.md).
 | TC29 | AI input validation | Link or prompt-injection text in notes | 400, Gemini never called | Pass |
 | TC30 | Transaction rollback | Crash while accepting an order | Order and product unchanged, no notification | Pass |
 | TC31 | UI workflow (browser) | Register → sell → search → view → chat → order → accept → complete → histories | Every step succeeds in the browser | Pass |
+| TC33 | Multi-unit listing | Listing with 3 units; buyers order 2 and 1, seller accepts both | Total = price × units; stock 3 → 1 → 0, then reserved | Pass |
+| TC34 | Order more than stock | Order 3 of a 2-unit listing; accept a 2-unit order when 1 is left | 400 / 409 "Only 1 unit is available" | Pass |
+| TC35 | Spelling correction | `search=calculater` | Casio calculator returned, `corrected_query` = "calculator" | Pass |
+| TC36 | No matches | `search=grewal maths`, `search=xyzqw` | Empty results with similar items / popular items | Pass |
+| TC37 | Verification required by default | New student tries to sell before and after opening the emailed link | 403, then 201 | Pass |
 | TC32 | Responsive layout | Home, marketplace, product, login, register, contact, dashboard, orders, messages, sell at 390 px | No horizontal scrolling | Pass |
 
 ### 21.3 Defects found by testing and fixed
@@ -780,6 +787,7 @@ All 194 tests pass. How to run them: [TESTING.md](TESTING.md).
 | Forged verification link accepted for already-verified accounts | Browser test | Always check the signed token first |
 | Marketplace search row 57 px wider than a phone screen | Browser layout test | Allow the search box to shrink (`min-width: 0`) |
 | Menus couldn't be closed with Escape | Browser test | Escape closes the profile menu and notifications |
+| A seller editing an old copy of a listing could undo a stock change made by an accept | Unit test | Lock the listing while saving and keep the current stock and status |
 
 ---
 
@@ -828,10 +836,10 @@ Step-by-step instructions and a post-deployment checklist: [DEPLOYMENT.md](DEPLO
 
 1. **No online payment:** payment happens in person at pickup (by design for this project).
 2. **Messages update by polling** every 5 seconds (notifications every 30 s), not instantly via WebSockets.
-3. **Email needs SMTP in production:** without SMTP settings, verification/reset emails only appear in the server log, so `REQUIRE_EMAIL_VERIFICATION` should stay off until email is configured.
-4. **Single-item listings:** each listing is one item (quantity 1).
+3. **Email needs SMTP in production:** without SMTP settings, verification/reset emails only appear in the server log. The live site needs a mail account (for example a Gmail app password), or an admin must verify students by hand.
+4. **Stock is a simple count:** a listing has one price and one condition for all its units; there are no variants such as sizes or colours.
 5. **Image storage on Render** needs a paid instance for a persistent disk; on the free tier, uploaded photos are lost on redeploy.
-6. **Search** uses case-insensitive matching, not ranked full-text search or spelling correction.
+6. **Search** corrects spelling only against words that appear in listing titles and categories, and results are not ranked by relevance.
 7. **Recommendations** are rule-based (interests + history), not machine-learned.
 8. **AI output can be wrong**, and students must review it; Gemini usage also depends on the API quota.
 9. **No seller ratings or reviews** yet.
@@ -844,7 +852,7 @@ Step-by-step instructions and a post-deployment checklist: [DEPLOYMENT.md](DEPLO
 - **Real-time chat and notifications** with Django Channels (WebSockets); the messaging service layer is already separate from the views.
 - **UPI / Razorpay payments** with escrow released when the buyer confirms pickup.
 - **Seller ratings and reviews** after completed orders.
-- **Full-text search** with PostgreSQL `SearchVector`, plus typo tolerance.
+- **Ranked full-text search** with PostgreSQL `SearchVector`, and synonyms ("specs" → "spectacles").
 - **AI image analysis:** Gemini suggests category/condition from photos and flags inappropriate images.
 - **Gemini-based recommendations and price suggestions** based on similar sold items.
 - **Mobile app** (React Native) and push notifications.
@@ -859,7 +867,7 @@ Campus Connect meets its objectives. It provides a secure, verified, campus-only
 
 The React frontend gives a responsive, consistent experience across devices. The Django REST backend enforces every rule on the server: authentication, ownership, valid order transitions, private messaging and input validation. PostgreSQL constraints and row-level locking guarantee that an item can never be sold twice, even under simultaneous requests. The Google Gemini integration adds practical AI help (better listings and a shopping assistant) while keeping the API key secure and every AI output under the student's control.
 
-A test suite of 194 automated tests, including the complete buyer–seller workflow in a real browser, verifies the system and found and fixed real defects during development. The project is organised for GitHub submission and ready to deploy on Vercel and Render.
+A test suite of 244 automated tests, including the complete buyer–seller workflow in a real browser, verifies the system and found and fixed real defects during development. The project is organised for GitHub submission and ready to deploy on Vercel and Render.
 
 ---
 

@@ -173,13 +173,38 @@ class ProductPermissionTests(ProductTestBase):
         self.assertEqual(res.data["status"], "sold")
         self.assertFalse(res.data["is_available"])
 
-    def test_availability_locked_by_accepted_order(self):
-        Order.objects.create(
-            buyer=self.other, seller=self.seller, product=self.product, product_title="x", unit_price=1, total_price=1, status="accepted"
-        )
+    def test_cannot_put_listing_with_no_units_back_on_sale(self):
+        Product.objects.filter(pk=self.product.pk).update(quantity=0, status="reserved")
         self.login(self.seller)
-        res = self.client.patch(reverse("product-update-status", args=[self.product.pk]), {"status": "available"})
-        self.assertEqual(res.status_code, 409)
+        url = reverse("product-update-status", args=[self.product.pk])
+        self.assertEqual(self.client.patch(url, {"status": "available"}).status_code, 409)
+        # Stopping sales is always allowed.
+        self.assertEqual(self.client.patch(url, {"status": "sold"}).data["status"], "sold")
+
+    def test_quantity_on_create_and_edit(self):
+        self.login(self.seller)
+        url = reverse("product-detail", args=[self.product.pk])
+        self.assertEqual(self.client.get(url).data["quantity"], 1)
+        self.assertEqual(self.client.patch(url, {"quantity": 5}).data["quantity"], 5)
+        self.assertEqual(self.client.patch(url, {"quantity": 0}).status_code, 400)   # at least 1 when changing
+        self.assertEqual(self.client.patch(url, {"quantity": 101}).status_code, 400)  # 100 at most
+
+    def test_restocking_puts_a_reserved_listing_back_on_sale(self):
+        Product.objects.filter(pk=self.product.pk).update(quantity=0, status="reserved")
+        self.login(self.seller)
+        res = self.client.patch(reverse("product-detail", args=[self.product.pk]), {"quantity": 3})
+        self.assertEqual((res.data["quantity"], res.data["status"]), (3, "available"))
+
+    def test_editing_a_stale_listing_keeps_current_stock(self):
+        """An edit must not undo an order accepted after the listing was loaded."""
+        from products.serializers import ProductSerializer
+        stale = Product.objects.get(pk=self.product.pk)  # loaded while 1 unit was free
+        Product.objects.filter(pk=self.product.pk).update(quantity=0, status="reserved")  # then accepted
+        serializer = ProductSerializer(stale, data={"price": "400.00"}, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        self.product.refresh_from_db()
+        self.assertEqual((self.product.quantity, self.product.status), (0, "reserved"))
 
     def test_report_listing(self):
         url = reverse("product-report", args=[self.product.pk])

@@ -2,9 +2,9 @@
 
 | Suite | Tool | Tests | Needs |
 |---|---|---|---|
-| Backend | Django test runner (on PostgreSQL) | 152 | PostgreSQL + `backend/.env` |
-| Frontend unit | Vitest + React Testing Library | 26 | Nothing (uses sample data) |
-| End-to-end | Playwright (Chromium) | 16 | Backend and frontend running, demo data loaded |
+| Backend | Django test runner (on PostgreSQL) | 189 | PostgreSQL + `backend/.env` |
+| Frontend unit | Vitest + React Testing Library | 36 | Nothing (uses sample data) |
+| End-to-end | Playwright (Chromium) | 19 | Backend and frontend running, demo data loaded |
 
 **Shortcut:** from the project folder, `npm test` runs the backend and frontend unit tests one after the other and prints a summary.
 
@@ -12,7 +12,7 @@
 ```bash
 cd backend
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
-python manage.py test              # all 152 tests
+python manage.py test              # all 189 tests
 ```
 Useful variations:
 ```bash
@@ -29,15 +29,16 @@ Gemini is mocked in tests, so no API key is needed and nothing is billed.
 | File | Covers |
 |---|---|
 | `accounts/tests/test_auth.py` | Registration, college-email rule, login, rate limit, logout/blacklist, refresh, profile, change/reset password, admin user management |
-| `accounts/tests/test_verification.py` | Verification email, valid/forged links, resend, verified-only selling/buying/messaging |
-| `products/tests/test_products.py` | Create with images, image validation, permissions, delete rules, availability, reports, search/filter/sort, categories, sellers, featured/related/recommendations |
+| `accounts/tests/test_verification.py` | Verification email (text + HTML, link to the frontend), valid/forged links, resend, delivery failures, verified-only selling/buying/messaging, `verify_student` and `check_email` commands, Django admin actions |
+| `products/tests/test_products.py` | Create with images, image validation, permissions, delete rules, availability, quantity and restocking, stale edits keep the stock, reports, search/filter/sort, categories, sellers, featured/related/recommendations |
+| `products/tests/test_search.py` | Spelling correction ("calculater" → "calculator"), filters still applied, related items when nothing matches (pg_trgm and the fallback without it), popular items, type-ahead suggestions |
 | `products/tests/test_wishlist.py` | Add/list/remove, privacy, validation |
-| `orders/tests/test_orders.py` | Place/accept/reject/cancel/complete, permissions, history, **concurrent orders on PostgreSQL** |
+| `orders/tests/test_orders.py` | Place/accept/reject/cancel/complete, permissions, history, multi-unit stock (total price, partial accepts, units returned on cancel, sold after the last hand-over), **concurrent orders on PostgreSQL** (never more units than exist) |
 | `messaging/tests/test_messaging.py` | Conversations, sending, privacy (404 for others), sender spoofing, validation, polling |
 | `notifications/tests/test_notifications.py` | Who gets notified for each event, message collapsing, API privacy |
 | `ai_features/tests/test_ai.py` | Validation, error translation (429/503/504/502), key never leaked, rate limit, assistant grounding |
 | `core/tests/test_database.py` | Connection, CRUD, relationships, delete rules, constraints, validation, transaction rollback |
-| `core/tests/test_workflow.py` | Register → sell → search → view → message → order → accept → complete → histories |
+| `core/tests/test_workflow.py` | Register (+ open the verification link from the email) → sell → search → view → message → order → accept → complete → histories |
 | `core/tests/test_core.py`, `test_public.py` | Health check, docs, error format, admin stats, reports, public stats, contact form |
 
 ## 2. Frontend unit tests
@@ -50,12 +51,14 @@ npm run test:watch  # re-runs when files change
 
 | File | Covers |
 |---|---|
-| `src/utils/validation.test.js` | Login/register/product validation, password strength |
+| `src/utils/validation.test.js` | Login/register/product validation (including quantity), password strength |
+| `src/utils/fuzzy.test.js` | Word similarity, spelling correction and related items for the offline sample-data mode |
+| `src/components/SearchBar.test.jsx` | Suggestions while typing, "Did you mean", arrow keys + Enter, Escape |
 | `src/utils/format.test.js` | ₹ formatting with Indian digit grouping, discounts, "x minutes ago" |
-| `src/api/normalize.test.js` | API → component data conversion, placeholder images |
+| `src/api/normalize.test.js` | API → component data conversion (including quantity and unit price), placeholder images |
 | `src/api/axios.test.js` | Reading `{detail, errors}` error responses |
 | `src/components/LoginForm.test.jsx` | Validation messages, show/hide password, links |
-| `src/components/ProductCard.test.jsx` | Price, category, seller, sold badge, wishlist toggle |
+| `src/components/ProductCard.test.jsx` | Price, category, seller, sold/reserved badges, "N left" badge, wishlist toggle |
 | `src/components/FilterSidebar.test.jsx` | Category, condition, price and availability filters, reset |
 
 ## 3. End-to-end browser tests
@@ -92,7 +95,10 @@ The demo accounts must exist, so run `python manage.py seed_demo_data --with-adm
 | File | Covers |
 |---|---|
 | `e2e/workflow.spec.js` | The 10-step workflow from the project brief, all through the UI |
+| `e2e/new-features.spec.js` | A new student must verify their email before buying (opens the real verification link); a listing with 5 units, quantity picker and total, accepting reduces the stock; spelling correction, suggestions and related items in search |
 | `e2e/features.spec.js` | Home stats, wishlist saved on the server, editing a listing and its availability, seller profile, contact form, profile edit and wrong current password, invalid email links, route aliases, Admin link only for admins, no sideways scrolling at phone width on 10 pages |
+
+New students are verified the way a real student would be: the test asks the backend for that student's verification link (`python manage.py verify_student <email> --link`, run with `backend/.venv`) and opens it.
 
 Each run creates new users and listings with unique names, so tests can be repeated. Run `seed_demo_data` again, or reset the database, if you want a clean demo afterwards.
 

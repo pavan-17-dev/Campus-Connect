@@ -1,6 +1,8 @@
 import api, { USE_API } from '../api/axios';
 import { normalizeProduct } from '../api/normalize';
 import sampleProducts from '../data/products';
+import categories, { getCategory } from '../data/categories';
+import { correctQuery, relatedTo, words } from '../utils/fuzzy';
 
 // Simulated network latency so loading states are visible with sample data.
 const delay = (ms = 450) => new Promise((r) => setTimeout(r, ms));
@@ -65,15 +67,83 @@ const toQuery = (params) => ({
 const unpage = (data) => (Array.isArray(data) ? data : data.results);
 
 /** Returns one page: { results, count, hasMore }. */
+/**
+ * Marketplace listing. When a search finds nothing as typed, the result says so:
+ * - `correctedQuery`: the spelling-corrected words the results are for ("calculator")
+ * - `related` + `relatedReason` ("similar" or "popular"): suggestions when nothing matched
+ */
 export const getProducts = async (params = {}) => {
   const page = params.page || 1;
   if (USE_API) {
     const { data } = await api.get('/products/', { params: toQuery(params) });
-    return { results: data.results.map(normalizeProduct), count: data.count, hasMore: Boolean(data.next) };
+    return {
+      results: data.results.map(normalizeProduct),
+      count: data.count,
+      hasMore: Boolean(data.next),
+      correctedQuery: data.search?.corrected_query || null,
+      relatedReason: data.search?.related_reason || null,
+      related: (data.related_results || []).map(normalizeProduct),
+    };
   }
   await delay();
-  const all = filterProducts(allSample(), params);
-  return { results: all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), count: all.length, hasMore: page * PAGE_SIZE < all.length };
+  let all = filterProducts(allSample(), params);
+  let correctedQuery = null;
+  let related = [];
+  let relatedReason = null;
+  const query = (params.search || '').trim();
+  if (query && !all.length) {
+    const corrected = correctQuery(query, sampleVocabulary());
+    const fixed = corrected ? filterProducts(allSample(), { ...params, search: corrected }) : [];
+    if (fixed.length) [all, correctedQuery] = [fixed, corrected];
+    else {
+      const unsearched = filterProducts(allSample(), { ...params, search: '' }).filter((p) => p.available);
+      related = relatedTo(corrected || query, unsearched, sampleText);
+      relatedReason = related.length ? 'similar' : 'popular';
+      if (!related.length) related = unsearched.filter((p) => p.featured).concat(unsearched.filter((p) => !p.featured)).slice(0, 8);
+    }
+  }
+  return {
+    results: all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    count: all.length,
+    hasMore: page * PAGE_SIZE < all.length,
+    correctedQuery,
+    relatedReason,
+    related,
+  };
+};
+
+const sampleText = (p) => `${p.name} ${getCategory(p.category)?.name || p.category}`;
+const sampleVocabulary = () => [...new Set([...allSample().map((p) => p.name), ...categories.map((c) => c.name)].flatMap(words))].filter((w) => w.length >= 3);
+
+/** GET /api/products/suggestions/?q= – type-ahead suggestions for the search box. */
+export const getSearchSuggestions = async (q) => {
+  const query = q.trim();
+  if (query.length < 2) return { correctedQuery: null, results: [] };
+  if (USE_API) {
+    const { data } = await api.get('/products/suggestions/', { params: { q: query } });
+    return {
+      correctedQuery: data.corrected_query,
+      results: data.results.map((s) => ({
+        id: s.id, name: s.title, price: Number(s.price), category: s.category, categoryName: s.category_name, image: s.image,
+      })),
+    };
+  }
+  await delay(120);
+  const available = allSample().filter((p) => p.available);
+  const matching = (text) => available.filter((p) => words(text).every((w) => sampleText(p).toLowerCase().includes(w)));
+  let found = matching(query);
+  let correctedQuery = null;
+  if (!found.length) {
+    correctedQuery = correctQuery(query, sampleVocabulary());
+    found = correctedQuery ? matching(correctedQuery) : [];
+  }
+  if (found.length < 6) found = found.concat(relatedTo(correctedQuery || query, available.filter((p) => !found.includes(p)), sampleText));
+  return {
+    correctedQuery,
+    results: found.slice(0, 6).map((p) => ({
+      id: p.id, name: p.name, price: p.price, category: p.category, categoryName: getCategory(p.category)?.name, image: p.images?.[0],
+    })),
+  };
 };
 
 export const getFeaturedProducts = async () => {
@@ -139,6 +209,7 @@ export const createProduct = async (values, user) => {
     form.append('category', values.category);
     form.append('price', values.price);
     form.append('condition', values.condition);
+    form.append('quantity', values.quantity ?? 1);
     form.append('location', values.location);
     values.images.forEach((file) => form.append('uploaded_images', file));
     const { data } = await api.post('/products/', form, { headers: { 'Content-Type': 'multipart/form-data' } });
@@ -153,6 +224,7 @@ export const createProduct = async (values, user) => {
     price: Number(values.price),
     condition: values.condition,
     images: values.previews,
+    quantity: Number(values.quantity ?? 1),
     location: values.location,
     campus: user?.college || 'BMS College of Engineering',
     seller: {
@@ -192,8 +264,12 @@ export const getCategoryCounts = async () => {
 // --------------------------------------------------------------------------- //
 const CONDITION_CODE = { New: 'new', 'Like New': 'like_new', Good: 'good', Used: 'used' };
 
-/** PATCH /api/products/<id>/ – edit text fields and append new photos. */
-export const updateProduct = async (id, values) => {
+/**
+ * PATCH /api/products/<id>/ – edit text fields and append new photos.
+ * `previous` is the listing as loaded: the quantity is only sent when the seller
+ * changed it, so an order accepted in the meantime is never undone.
+ */
+export const updateProduct = async (id, values, previous = {}) => {
   if (!USE_API) {
     await delay(500);
     return { ...values, id };
@@ -205,6 +281,7 @@ export const updateProduct = async (id, values) => {
   form.append('price', values.price);
   form.append('condition', CONDITION_CODE[values.condition] || values.condition);
   form.append('location', values.location);
+  if (values.quantity != null && Number(values.quantity) !== previous.quantity) form.append('quantity', values.quantity);
   (values.images || []).forEach((file) => form.append('uploaded_images', file));
   const { data } = await api.patch(`/products/${id}/`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
   return normalizeProduct(data);

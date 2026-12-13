@@ -20,7 +20,8 @@ export default function ProductCard({ product }) {
           onError={handleImageError(category?.name || product.name)}
         />
         <div className="cc-product-badges">
-          {!product.available && <span className="badge bg-dark">Sold</span>}
+          {!product.available && <span className="badge bg-dark">{product.status === 'reserved' ? 'Reserved' : 'Sold'}</span>}
+          {product.available && product.quantity > 1 && <span className="badge bg-primary">{product.quantity} left</span>}
           {product.available && discount >= 40 && <span className="badge bg-success">{discount}% off</span>}
           <span className="badge cc-badge-condition">{product.condition}</span>
         </div>

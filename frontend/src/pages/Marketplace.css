@@ -19,3 +19,9 @@
   .cc-filter-drawer-head { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.25rem; background: #fff; border-bottom: 1px solid var(--cc-border); position: sticky; top: 0; z-index: 1; }
   .cc-filter-drawer-foot { position: sticky; bottom: 0; padding: 1rem 1.25rem; background: #fff; border-top: 1px solid var(--cc-border); }
 }
+
+/* Search help: spelling correction and "no exact matches" */
+.cc-search-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; padding: 0.65rem 1rem; font-size: 0.9rem; }
+.cc-search-note .btn-link { margin-left: auto; }
+.cc-no-match { display: flex; gap: 0.9rem; align-items: flex-start; margin-bottom: 1.25rem; }
+.cc-no-match > i { font-size: 1.4rem; color: var(--cc-primary); background: var(--cc-accent); border-radius: 12px; padding: 0.35rem 0.6rem; }

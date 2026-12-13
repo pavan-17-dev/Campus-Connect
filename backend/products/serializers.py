@@ -30,6 +30,25 @@ class ProductImageSerializer(serializers.ModelSerializer):
         fields = ["id", "image", "uploaded_at"]
 
 
+class ProductSuggestionSerializer(serializers.ModelSerializer):
+    """Small listing summary for the search box's suggestion list."""
+
+    category = serializers.SlugRelatedField(slug_field="slug", read_only=True)
+    category_name = serializers.CharField(source="category.name", read_only=True)
+    image = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Product
+        fields = ["id", "title", "price", "category", "category_name", "image"]
+
+    def get_image(self, obj) -> str | None:
+        first = next(iter(obj.images.all()), None)  # uses the prefetched images
+        if first is None:
+            return None
+        request = self.context.get("request")
+        return request.build_absolute_uri(first.image.url) if request else first.image.url
+
+
 class ConditionField(serializers.ChoiceField):
     """Accepts either the code (`like_new`) or the label (`Like New`)."""
 
@@ -71,7 +90,7 @@ class ProductSerializer(serializers.ModelSerializer):
         fields = [
             "id", "title", "description", "price", "original_price",
             "category", "category_detail", "condition", "condition_display",
-            "status", "status_display", "is_available", "location", "campus",
+            "status", "status_display", "is_available", "quantity", "location", "campus",
             "seller", "images", "uploaded_images", "is_featured", "is_owner",
             "created_at", "updated_at",
         ]
@@ -107,6 +126,12 @@ class ProductSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Campus pickup location is required.")
         return value
 
+    def validate_quantity(self, value):
+        # 0 only appears when every unit is reserved or sold; a seller always lists at least 1.
+        if self.instance is None and value < 1:
+            raise serializers.ValidationError("List at least 1 unit.")
+        return value
+
     def validate_uploaded_images(self, files):
         limit = settings.MAX_IMAGES_PER_PRODUCT
         existing = self.instance.images.count() if self.instance else 0
@@ -132,6 +157,19 @@ class ProductSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def update(self, instance, validated_data):
         images = validated_data.pop("uploaded_images", [])
+        # Lock the row and use its current stock and status: a buyer's order may have
+        # been accepted after this listing was loaded, and saving stale values would
+        # undo that (a "lost update").
+        locked = Product.objects.select_for_update().only("status", "quantity").get(pk=instance.pk)
+        instance.status, instance.quantity = locked.status, locked.quantity
+        new_quantity = validated_data.get("quantity", locked.quantity)
+        if new_quantity != locked.quantity:
+            if new_quantity < 1:
+                raise serializers.ValidationError(
+                    {"quantity": ["Keep at least 1 unit. To stop selling, mark the listing as sold or delete it."]}
+                )
+            if locked.quantity == 0 and instance.status in (Product.Status.RESERVED, Product.Status.SOLD):
+                instance.status = Product.Status.AVAILABLE  # restocked, so it is on sale again
         instance = super().update(instance, validated_data)
         for f in images:
             ProductImage.objects.create(product=instance, image=f)

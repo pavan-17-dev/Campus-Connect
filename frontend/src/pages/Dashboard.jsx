@@ -283,6 +283,7 @@ function OrderList({ title, orders, loading, onChange, empty }) {
                 <small className="text-muted-cc d-block">
                   Order #{o.id} · {formatDate(o.createdAt)} · {o.role === 'seller' ? 'Buyer' : 'Seller'}: {other?.name}
                 </small>
+                {o.quantity > 1 && <small className="text-muted-cc d-block"><i className="bi bi-stack me-1" />{o.quantity} units × {formatPrice(o.unitPrice)}</small>}
                 {o.meetingPoint && <small className="text-muted-cc"><i className="bi bi-geo-alt me-1" />{o.meetingPoint}</small>}
               </div>
               <strong className="d-none d-sm-block">{formatPrice(o.totalPrice)}</strong>

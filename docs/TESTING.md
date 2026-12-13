@@ -3,7 +3,7 @@
 | Suite | Tool | Tests | Needs |
 |---|---|---|---|
 | Backend | Django test runner (on PostgreSQL) | 193 | PostgreSQL + `backend/.env` |
-| Frontend unit | Vitest + React Testing Library | 36 | Nothing (uses sample data) |
+| Frontend unit | Vitest + React Testing Library | 41 | Nothing (uses sample data) |
 | End-to-end | Playwright (Chromium) | 19 | Backend and frontend running, demo data loaded |
 
 **Shortcut:** from the project folder, `npm test` runs the backend and frontend unit tests one after the other and prints a summary.
@@ -56,7 +56,7 @@ npm run test:watch  # re-runs when files change
 | `src/components/SearchBar.test.jsx` | Suggestions while typing, "Did you mean", arrow keys + Enter, Escape |
 | `src/utils/format.test.js` | ₹ formatting with Indian digit grouping, discounts, "x minutes ago" |
 | `src/api/normalize.test.js` | API → component data conversion (including quantity and unit price), placeholder images |
-| `src/api/axios.test.js` | Reading `{detail, errors}` error responses |
+| `src/api/axios.test.js` | Reading `{detail, errors}` error responses; waiting and retrying while a sleeping server wakes up (GET only), the "Waking up" signal |
 | `src/components/LoginForm.test.jsx` | Validation messages, show/hide password, links |
 | `src/components/ProductCard.test.jsx` | Price, category, seller, sold/reserved badges, "N left" badge, wishlist toggle |
 | `src/components/FilterSidebar.test.jsx` | Category, condition, price and availability filters, reset |

@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-do
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import AIAssistant from './components/AIAssistant';
+import ServerWakeNotice from './components/ServerWakeNotice';
 import ScrollToTop from './components/ScrollToTop';
 import ProtectedRoute from './components/ProtectedRoute';
 import Loader from './components/Loader';
@@ -83,6 +84,7 @@ export default function App() {
       </main>
       {!hideFooter && <Footer />}
       {!hideFooter && <AIAssistant />}
+      <ServerWakeNotice />
     </div>
   );
 }

@@ -182,7 +182,7 @@ Tick each item using the deployed URLs:
 | Symptom | Cause | Fix |
 |---|---|---|
 | Browser console: "blocked by CORS policy" | Vercel URL not in `CORS_ALLOWED_ORIGINS` | Add it exactly (https, no trailing slash) and redeploy |
-| "Cannot reach the server" in the app | Wrong `VITE_API_BASE_URL`, or the free service is asleep | Check the URL ends with `/api`; wait 30 s and retry |
+| "Cannot reach the server" or "Could not load products" | Wrong `VITE_API_BASE_URL`, a CORS mistake, or the server is still starting after more than 90 s | Check the URL ends with `/api` and the browser console (F12) for CORS errors; click **Try again** |
 | `400 Bad Request` from Render | Host not allowed | Render's hostname is added automatically; add a custom domain to `ALLOWED_HOSTS` |
 | Admin page has no styling | `collectstatic` didn't run | Check the build log for `./build.sh` |
 | Blueprint asks for a payment card | An older `render.yaml` that used the paid "starter" plan | Deploy from the latest `main`; its Blueprint uses the free plan |
@@ -195,6 +195,8 @@ Tick each item using the deployed URLs:
 | AI says "not configured" | `GEMINI_API_KEY` missing | Add it in Render → Environment |
 | AI says "busy" (429) | Gemini quota or rate limit | Wait a minute; check your quota in Google AI Studio |
 | Refreshing `/dashboard` on Vercel gives 404 | Root directory isn't `frontend` | `vercel.json` must be in the deployed root |
+| Vercel build: `vite: command not found` | Vercel built the repository's top folder | Vercel → Settings → Build and Deployment → **Root Directory** = `frontend`, then Redeploy |
+| First visit shows "Waking up the server…" for up to a minute | The free Render service was asleep | Nothing to fix: the app waits and retries, then loads. Open the site a minute before a demo |
 
 ## Updating the live site
 Push to the GitHub branch that Render and Vercel deploy from (usually `main`). Both redeploy automatically; Render runs any new migrations during the build, before switching to the new version.

@@ -91,6 +91,24 @@ function shouldRetryWhileWaking(error) {
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// --- Wrong server address ----------------------------------------------------------
+// The Django API always answers with JSON. A web page (HTML) or a bare "405" means the
+// request reached the site that hosts the pages (e.g. Vercel), not Django: usually
+// VITE_API_BASE_URL is missing. Say so, instead of "Invalid email or password".
+export const NOT_API_MESSAGE =
+  'The app is not connected to its server. Whoever runs this site: set VITE_API_BASE_URL ' +
+  '(the Render address ending in /api) in Vercel and redeploy.';
+
+const isHtml = (response) => /text\/html/i.test(response?.headers?.['content-type'] || '');
+
+function notApiError(config, response) {
+  const err = new Error(NOT_API_MESSAGE);
+  err.code = 'ERR_NOT_API';
+  err.config = config;
+  err.status = response?.status;
+  return err;
+}
+
 // Attach the JWT access token (djangorestframework-simplejwt) to every request.
 api.interceptors.request.use((config) => {
   startTracking(config);
@@ -104,10 +122,15 @@ let refreshPromise = null;
 api.interceptors.response.use(
   (response) => {
     stopTracking(response.config);
+    if (isHtml(response)) return Promise.reject(notApiError(response.config, response));
     return response;
   },
   async (error) => {
     const original = error.config;
+    if (error.response?.status === 405 && (isHtml(error.response) || typeof error.response.data !== 'object')) {
+      stopTracking(original);
+      return Promise.reject(notApiError(original, error.response));
+    }
     if (shouldRetryWhileWaking(error)) {
       original._ccAttempt = (original._ccAttempt || 0) + 1;
       await wait(Math.min(2000 * 2 ** (original._ccAttempt - 1), 5000));

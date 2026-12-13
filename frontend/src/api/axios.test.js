@@ -1,6 +1,6 @@
 import { AxiosError } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import api, { getErrorMessage, getFieldErrors, SLOW_AFTER_MS, WAKE_BUDGET_MS } from './axios';
+import api, { getErrorMessage, getFieldErrors, NOT_API_MESSAGE, SLOW_AFTER_MS, WAKE_BUDGET_MS } from './axios';
 
 const apiError = (data, status = 400) => ({ response: { status, data } });
 
@@ -87,5 +87,31 @@ describe('waking a sleeping server', () => {
     await request;
     expect(events.at(-1)).toBe(0);
     window.removeEventListener('cc:slow-requests', listener);
+  });
+});
+
+describe('requests that reach the page host instead of Django', () => {
+  const answer = (status, contentType, data) => vi.fn(async (config) => {
+    const response = { status, statusText: '', data, headers: { 'content-type': contentType }, config };
+    if (status >= 400) throw new AxiosError('Request failed', 'ERR_BAD_REQUEST', config, null, response);
+    return response;
+  });
+
+  it('explains a web page returned instead of JSON (VITE_API_BASE_URL missing)', async () => {
+    const request = api.get('/products/', { adapter: answer(200, 'text/html; charset=utf-8', '<!doctype html><div id="root"></div>') });
+    await expect(request).rejects.toMatchObject({ code: 'ERR_NOT_API', message: NOT_API_MESSAGE });
+  });
+
+  it('explains a bare 405 from the page host on login, instead of "Invalid email or password"', async () => {
+    const request = api.post('/auth/login/', { email: 'a@b.ac.in', password: 'x' }, { adapter: answer(405, 'text/plain', '') });
+    const error = await request.catch((err) => err);
+    expect(error.code).toBe('ERR_NOT_API');
+    expect(getErrorMessage(error, 'Invalid email or password.')).toBe(NOT_API_MESSAGE);
+  });
+
+  it("keeps Django's own JSON answers unchanged", async () => {
+    const request = api.post('/products/1/', {}, { adapter: answer(405, 'application/json', { detail: 'Method "POST" not allowed.' }) });
+    const error = await request.catch((err) => err);
+    expect(getErrorMessage(error)).toBe('Method "POST" not allowed.');
   });
 });

@@ -101,7 +101,7 @@ Check it works: open `https://<your-api>.onrender.com/api/health/` and `https://
    ```
    VITE_API_BASE_URL=https://<your-api>.onrender.com/api
    ```
-   This one is **required** on Vercel. Without it the app calls `/api` on the Vercel address, which only works locally (where Vite or Django answer it).
+   This one is **required** on Vercel, and the build stops with a clear message if it's missing or doesn't end in `/api`. Without it the app calls `/api` on the Vercel address, which only works locally (where Vite or Django answer it).
    (`VITE_USE_API` defaults to the real API; only set it to `false` for an offline demo.)
 4. **Deploy.** `frontend/vercel.json` already rewrites every route to `index.html`, so links like `/product/3` work after a page refresh.
 
@@ -195,6 +195,8 @@ Tick each item using the deployed URLs:
 | AI says "not configured" | `GEMINI_API_KEY` missing | Add it in Render → Environment |
 | AI says "busy" (429) | Gemini quota or rate limit | Wait a minute; check your quota in Google AI Studio |
 | Refreshing `/dashboard` on Vercel gives 404 | Root directory isn't `frontend` | `vercel.json` must be in the deployed root |
+| Vercel build stops with `VITE_API_BASE_URL is not set` (or "is not a server address ending in /api") | The frontend doesn't know where the API is | Vercel → Settings → Environment Variables: `VITE_API_BASE_URL=https://<your-api>.onrender.com/api` for Production and Preview, then Redeploy |
+| App says "The app is not connected to its server", or the console shows `405` for `api/auth/login/` | Requests go to the Vercel site instead of Render (site built before `VITE_API_BASE_URL` was set) | Set `VITE_API_BASE_URL` as above and **Redeploy**: Vite only reads it while building |
 | Vercel build: `vite: command not found` | Vercel built the repository's top folder | Vercel → Settings → Build and Deployment → **Root Directory** = `frontend`, then Redeploy |
 | First visit shows "Waking up the server…" for up to a minute | The free Render service was asleep | Nothing to fix: the app waits and retries, then loads. Open the site a minute before a demo |
 

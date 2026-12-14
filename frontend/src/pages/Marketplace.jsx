@@ -70,7 +70,7 @@ export default function Marketplace() {
         setHasMore(res.hasMore);
         setPage(1);
       })
-      .catch(() => setError('Could not load products. Please check your connection.'))
+      .catch((err) => setError(err?.code === 'ERR_NOT_API' ? err.message : 'Could not load products. Please check your connection.'))
       .finally(() => setLoading(false));
   }, [filters]);
 

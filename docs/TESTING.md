@@ -2,8 +2,8 @@
 
 | Suite | Tool | Tests | Needs |
 |---|---|---|---|
-| Backend | Django test runner (on PostgreSQL) | 193 | PostgreSQL + `backend/.env` |
-| Frontend unit | Vitest + React Testing Library | 36 | Nothing (uses sample data) |
+| Backend | Django test runner (on PostgreSQL) | 204 | PostgreSQL + `backend/.env` |
+| Frontend unit | Vitest + React Testing Library | 44 | Nothing (uses sample data) |
 | End-to-end | Playwright (Chromium) | 19 | Backend and frontend running, demo data loaded |
 
 **Shortcut:** from the project folder, `npm test` runs the backend and frontend unit tests one after the other and prints a summary.
@@ -12,7 +12,7 @@
 ```bash
 cd backend
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
-python manage.py test              # all 193 tests
+python manage.py test              # all 204 tests
 ```
 Useful variations:
 ```bash
@@ -33,6 +33,7 @@ Gemini is mocked in tests, so no API key is needed and nothing is billed.
 | `products/tests/test_products.py` | Create with images, image validation, permissions, delete rules, availability, quantity and restocking, stale edits keep the stock, reports, search/filter/sort, categories, sellers, featured/related/recommendations |
 | `products/tests/test_search.py` | Spelling correction ("calculater" → "calculator"), filters still applied, related items when nothing matches (pg_trgm and the fallback without it), popular items, type-ahead suggestions |
 | `products/tests/test_wishlist.py` | Add/list/remove, privacy, validation |
+| `products/tests/test_demo_photos.py` | Photos in `backend/demo_photos/` replace the demo cards, come back after the server loses its files, are shrunk, turned upright and stripped of hidden details; broken or misnamed files are reported, students' own listings untouched |
 | `orders/tests/test_orders.py` | Place/accept/reject/cancel/complete, permissions, history, multi-unit stock (total price, partial accepts, units returned on cancel, sold after the last hand-over), **concurrent orders on PostgreSQL** (never more units than exist) |
 | `messaging/tests/test_messaging.py` | Conversations, sending, privacy (404 for others), sender spoofing, validation, polling |
 | `notifications/tests/test_notifications.py` | Who gets notified for each event, message collapsing, API privacy |
@@ -56,7 +57,7 @@ npm run test:watch  # re-runs when files change
 | `src/components/SearchBar.test.jsx` | Suggestions while typing, "Did you mean", arrow keys + Enter, Escape |
 | `src/utils/format.test.js` | ₹ formatting with Indian digit grouping, discounts, "x minutes ago" |
 | `src/api/normalize.test.js` | API → component data conversion (including quantity and unit price), placeholder images |
-| `src/api/axios.test.js` | Reading `{detail, errors}` error responses |
+| `src/api/axios.test.js` | Reading `{detail, errors}` error responses; waiting and retrying while a sleeping server wakes up (GET only), the "Waking up" signal; a clear message when requests reach the page host instead of Django |
 | `src/components/LoginForm.test.jsx` | Validation messages, show/hide password, links |
 | `src/components/ProductCard.test.jsx` | Price, category, seller, sold/reserved badges, "N left" badge, wishlist toggle |
 | `src/components/FilterSidebar.test.jsx` | Category, condition, price and availability filters, reset |

@@ -19,5 +19,6 @@ if [ -z "${MEDIA_ROOT:-}" ]; then
   if [ "${SEED_DEMO_DATA:-False}" = "True" ]; then
     python manage.py seed_demo_data      # skips anything that already exists
   fi
-  python manage.py repair_media          # the free plan deletes files on every deploy
+  python manage.py repair_media          # the free plan deletes files on every deploy;
+                                         # also copies the photos in demo_photos/
 fi

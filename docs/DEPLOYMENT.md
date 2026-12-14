@@ -33,13 +33,13 @@ The **backend + database run on Render** and the **frontend runs on Vercel**. Yo
    - creates and updates the database tables (`migrate`);
    - creates your admin login from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (only if it doesn't exist yet);
    - adds the demo students and listings (`SEED_DEMO_DATA=True`; anything that already exists is skipped);
-   - restores the demo photos, which the free plan deletes on every deploy.
+   - copies the real photos from `backend/demo_photos/` onto the demo listings and recreates the generated photos of the rest, because the free plan deletes uploaded files on every restart and deploy.
 
    The start command is `gunicorn`, and Render checks `GET /api/health/` before switching to the new version.
 5. When the service says **Live**, open `https://<your-api>.onrender.com/api/health/` (the address is at the top of the service page). It should show `{"status": "ok", "database": "ok"}`.
 
 **Free plan limitations:**
-- Uploaded photos are deleted whenever the service restarts or redeploys (the demo photos are recreated automatically).
+- Photos uploaded through the website are deleted whenever the service restarts (also when it falls asleep) or redeploys. Demo listing photos are part of the code, so they come back automatically; see "Real photos for the demo listings" below.
 - The service sleeps after about 15 minutes without visitors, so the first request can take 30–60 s.
 - Free databases expire after a limited period, and a workspace can only have one free database (check Render's pricing page).
 
@@ -73,6 +73,9 @@ Use this if the Blueprint doesn't work for you.
    python -c "import secrets; print(secrets.token_urlsafe(50))"
    ```
 
+### Real photos for the demo listings (free)
+Photos in `backend/demo_photos/` are part of the code, so they survive restarts on the free plan. Name each photo after its listing (for example `casio-calculator.jpg`, and `casio-calculator-2.jpg` for a second one), put it in that folder and push to `main`; Render rebuilds and shows it. The file names for all 18 demo listings are in [backend/demo_photos/README.md](../backend/demo_photos/README.md). On your own computer, `python manage.py demo_photos` applies them straight away.
+
 ### Keeping uploaded photos (paid)
 Switch the web service to the **Starter** instance type, add a **Disk** (mount path `/var/data`, 1 GB) and the variable `MEDIA_ROOT=/var/data/media`. A disk isn't attached during builds, so with `MEDIA_ROOT` set the build stops writing photos: load the demo data once from the service's **Shell** with `python manage.py seed_demo_data`.
 
@@ -101,7 +104,7 @@ Check it works: open `https://<your-api>.onrender.com/api/health/` and `https://
    ```
    VITE_API_BASE_URL=https://<your-api>.onrender.com/api
    ```
-   This one is **required** on Vercel. Without it the app calls `/api` on the Vercel address, which only works locally (where Vite or Django answer it).
+   This one is **required** on Vercel, and the build stops with a clear message if it's missing or doesn't end in `/api`. Without it the app calls `/api` on the Vercel address, which only works locally (where Vite or Django answer it).
    (`VITE_USE_API` defaults to the real API; only set it to `false` for an offline demo.)
 4. **Deploy.** `frontend/vercel.json` already rewrites every route to `index.html`, so links like `/product/3` work after a page refresh.
 
@@ -182,7 +185,7 @@ Tick each item using the deployed URLs:
 | Symptom | Cause | Fix |
 |---|---|---|
 | Browser console: "blocked by CORS policy" | Vercel URL not in `CORS_ALLOWED_ORIGINS` | Add it exactly (https, no trailing slash) and redeploy |
-| "Cannot reach the server" in the app | Wrong `VITE_API_BASE_URL`, or the free service is asleep | Check the URL ends with `/api`; wait 30 s and retry |
+| "Cannot reach the server" or "Could not load products" | Wrong `VITE_API_BASE_URL`, a CORS mistake, or the server is still starting after more than 90 s | Check the URL ends with `/api` and the browser console (F12) for CORS errors; click **Try again** |
 | `400 Bad Request` from Render | Host not allowed | Render's hostname is added automatically; add a custom domain to `ALLOWED_HOSTS` |
 | Admin page has no styling | `collectstatic` didn't run | Check the build log for `./build.sh` |
 | Blueprint asks for a payment card | An older `render.yaml` that used the paid "starter" plan | Deploy from the latest `main`; its Blueprint uses the free plan |
@@ -191,10 +194,15 @@ Tick each item using the deployed URLs:
 | Build fails with `Permission denied: ./build.sh` | The file lost its "executable" flag | Change the build command to `bash build.sh` |
 | Build fails while running `migrate` | Database error | Read the last lines of the build log; check `DATABASE_URL` points at the database |
 | Deploy stays "in progress", then says the health check failed | Older code answered Render's health check with 400 | Deploy from the latest `main` (the health check now always answers) |
-| Uploaded photos disappear | Free instance without a disk | See "Keeping uploaded photos (paid)" in Step 1 |
+| Uploaded photos disappear | Free instance without a disk | For demo listings, put the photos in `backend/demo_photos/` (Step 1); for everything else see "Keeping uploaded photos (paid)" |
+| A photo in `backend/demo_photos/` isn't used | Its file name matches no listing, or it isn't a JPG/PNG/WEBP | Search the build log for `skip  demo_photos/`; it names the file and the reason |
 | AI says "not configured" | `GEMINI_API_KEY` missing | Add it in Render → Environment |
 | AI says "busy" (429) | Gemini quota or rate limit | Wait a minute; check your quota in Google AI Studio |
 | Refreshing `/dashboard` on Vercel gives 404 | Root directory isn't `frontend` | `vercel.json` must be in the deployed root |
+| Vercel build stops with `VITE_API_BASE_URL is not set` (or "is not a server address ending in /api") | The frontend doesn't know where the API is | Vercel → Settings → Environment Variables: `VITE_API_BASE_URL=https://<your-api>.onrender.com/api` for Production and Preview, then Redeploy |
+| App says "The app is not connected to its server", or the console shows `405` for `api/auth/login/` | Requests go to the Vercel site instead of Render (site built before `VITE_API_BASE_URL` was set) | Set `VITE_API_BASE_URL` as above and **Redeploy**: Vite only reads it while building |
+| Vercel build: `vite: command not found` | Vercel built the repository's top folder | Vercel → Settings → Build and Deployment → **Root Directory** = `frontend`, then Redeploy |
+| First visit shows "Waking up the server…" for up to a minute | The free Render service was asleep | Nothing to fix: the app waits and retries, then loads. Open the site a minute before a demo |
 
 ## Updating the live site
 Push to the GitHub branch that Render and Vercel deploy from (usually `main`). Both redeploy automatically; Render runs any new migrations during the build, before switching to the new version.

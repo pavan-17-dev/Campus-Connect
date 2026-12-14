@@ -33,14 +33,85 @@ export const tokenStorage = {
   },
 };
 
+// A free Render server sleeps when nobody uses it and needs about a minute to wake
+// up, so requests may take that long once. Normal requests answer in well under a second.
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 15000,
+  timeout: 60000,
   headers: { 'Content-Type': 'application/json' },
 });
 
+// --- Waking a sleeping server ----------------------------------------------------
+// GET requests that fail because the server is still starting (no answer, or 502/503/504
+// from the host) are retried for up to WAKE_BUDGET_MS. Requests still running after
+// SLOW_AFTER_MS are counted, and ServerWakeNotice shows "Waking up the server…" meanwhile.
+export const SLOW_AFTER_MS = 5000;
+export const WAKE_BUDGET_MS = 90000;
+const RETRY_METHODS = ['get', 'head', 'options'];
+const tracked = new Map(); // request id → { timer, slow }
+let nextId = 1;
+let slowCount = 0;
+
+const emitSlow = () => window.dispatchEvent(new CustomEvent('cc:slow-requests', { detail: slowCount }));
+
+function startTracking(config) {
+  if (config._ccId) return; // a retry of a request that is already tracked
+  const id = nextId++;
+  config._ccId = id;
+  config._ccStart = Date.now();
+  const entry = { slow: false };
+  entry.timer = setTimeout(() => {
+    entry.slow = true;
+    slowCount += 1;
+    emitSlow();
+  }, SLOW_AFTER_MS);
+  tracked.set(id, entry);
+}
+
+function stopTracking(config) {
+  const entry = config && tracked.get(config._ccId);
+  if (!entry) return;
+  tracked.delete(config._ccId);
+  clearTimeout(entry.timer);
+  if (entry.slow) {
+    slowCount -= 1;
+    emitSlow();
+  }
+}
+
+function shouldRetryWhileWaking(error) {
+  const config = error.config;
+  if (!config || !RETRY_METHODS.includes((config.method || 'get').toLowerCase())) return false;
+  if (error.code === 'ERR_CANCELED') return false;
+  const waking = error.response
+    ? [502, 503, 504].includes(error.response.status)
+    : ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT'].includes(error.code);
+  return waking && Date.now() - (config._ccStart || Date.now()) < WAKE_BUDGET_MS;
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// --- Wrong server address ----------------------------------------------------------
+// The Django API always answers with JSON. A web page (HTML) or a bare "405" means the
+// request reached the site that hosts the pages (e.g. Vercel), not Django: usually
+// VITE_API_BASE_URL is missing. Say so, instead of "Invalid email or password".
+export const NOT_API_MESSAGE =
+  'The app is not connected to its server. Whoever runs this site: set VITE_API_BASE_URL ' +
+  '(the Render address ending in /api) in Vercel and redeploy.';
+
+const isHtml = (response) => /text\/html/i.test(response?.headers?.['content-type'] || '');
+
+function notApiError(config, response) {
+  const err = new Error(NOT_API_MESSAGE);
+  err.code = 'ERR_NOT_API';
+  err.config = config;
+  err.status = response?.status;
+  return err;
+}
+
 // Attach the JWT access token (djangorestframework-simplejwt) to every request.
 api.interceptors.request.use((config) => {
+  startTracking(config);
   const token = tokenStorage.access;
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
@@ -49,9 +120,22 @@ api.interceptors.request.use((config) => {
 // Transparently refresh an expired access token once, then retry the request.
 let refreshPromise = null;
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    stopTracking(response.config);
+    if (isHtml(response)) return Promise.reject(notApiError(response.config, response));
+    return response;
+  },
   async (error) => {
     const original = error.config;
+    if (error.response?.status === 405 && (isHtml(error.response) || typeof error.response.data !== 'object')) {
+      stopTracking(original);
+      return Promise.reject(notApiError(original, error.response));
+    }
+    if (shouldRetryWhileWaking(error)) {
+      original._ccAttempt = (original._ccAttempt || 0) + 1;
+      await wait(Math.min(2000 * 2 ** (original._ccAttempt - 1), 5000));
+      return api(original);
+    }
     if (error.response?.status === 401 && tokenStorage.refresh && !original._retry) {
       original._retry = true;
       try {
@@ -64,6 +148,7 @@ api.interceptors.response.use(
         original.headers.Authorization = `Bearer ${data.access}`;
         return api(original);
       } catch (refreshError) {
+        stopTracking(original);
         tokenStorage.clear();
         window.dispatchEvent(new Event('cc:session-expired')); // AuthContext logs the user out
         return Promise.reject(refreshError);
@@ -71,6 +156,7 @@ api.interceptors.response.use(
         refreshPromise = null;
       }
     }
+    stopTracking(original);
     return Promise.reject(error);
   }
 );

@@ -28,7 +28,7 @@ Every semester, college students spend large sums on textbooks, calculators, lab
 
 A Google Gemini integration helps sellers write clear product descriptions and answers shoppers' questions in a chat assistant. The API key never leaves the server.
 
-The system uses a React single-page application and a Django REST Framework API backed by PostgreSQL. It is secured with JWT authentication, role- and object-level permissions, rate limiting and server-side validation. It is covered by 248 automated tests, including the complete buyer–seller workflow in a real browser.
+The system uses a React single-page application and a Django REST Framework API backed by PostgreSQL. It is secured with JWT authentication, role- and object-level permissions, rate limiting and server-side validation. It is covered by 256 automated tests, including the complete buyer–seller workflow in a real browser.
 
 ---
 
@@ -179,7 +179,7 @@ Students (who act as buyers and sellers), administrators, and visitors (browse o
 | Performance | Fast lists | Pagination (12/page), database indexes, `select_related`/`prefetch_related` |
 | Maintainability | Organised code | Separate Django apps; React components, pages and services; service layer for business rules |
 | Portability | Runs anywhere | Environment-based settings; same code locally and on Render |
-| Testability | Automated tests | 193 backend + 36 frontend unit + 19 browser tests |
+| Testability | Automated tests | 204 backend + 44 frontend unit + 19 browser tests |
 
 ---
 
@@ -730,12 +730,12 @@ The floating "Ask AI" chat sends the question (and up to the last 10 turns) to `
 ### 21.1 Test strategy
 | Level | Tool | Count | What it covers |
 |---|---|---|---|
-| Backend unit/API | Django test runner + DRF `APITestCase` on PostgreSQL | **193** | Every endpoint, permissions, validation, database constraints, transactions, concurrency, stock quantities, search correction, email verification, AI error handling |
+| Backend unit/API | Django test runner + DRF `APITestCase` on PostgreSQL | **204** | Every endpoint, permissions, validation, database constraints, transactions, concurrency, stock quantities, search correction, email verification, AI error handling |
 | Backend integration | `core/tests/test_workflow.py` | (included above) | The full 10-step workflow through the API with real JWT login |
-| Frontend unit | Vitest + React Testing Library | **36** | Validation, formatting, API normalisers, error parsing, fuzzy matching, LoginForm, ProductCard, FilterSidebar, SearchBar |
+| Frontend unit | Vitest + React Testing Library | **44** | Validation, formatting, API normalisers, error parsing, waiting for a sleeping server, fuzzy matching, LoginForm, ProductCard, FilterSidebar, SearchBar |
 | End-to-end | Playwright (Chromium) | **19** | 10-step workflow through the real UI (with email verification), multi-unit orders, search correction, wishlist sync, editing, seller profile, contact, profile/password, email links, routes, admin access, phone layouts |
 
-All 248 tests pass. How to run them: [TESTING.md](TESTING.md).
+All 267 tests pass. How to run them: [TESTING.md](TESTING.md).
 
 ### 21.2 Representative test cases
 
@@ -816,7 +816,7 @@ Product photos in these screenshots are the generated demo images from `seed_dem
 | Frontend | **Vercel** | Root directory `frontend`, framework Vite, env `VITE_API_BASE_URL=https://<api>.onrender.com/api`; `vercel.json` rewrites all routes to `index.html` |
 | Backend | **Render** web service (free plan) | Blueprint `render.yaml`: build `./build.sh` (install, collectstatic, migrate, admin account, demo data), start `gunicorn config.wsgi`, health check `/api/health/` |
 | Database | **Render PostgreSQL** | Created by the Blueprint; URL passed as `DATABASE_URL` |
-| Images | Service filesystem (free plan) | Demo photos are recreated on each deploy; a paid plan adds a persistent disk at `/var/data` (`MEDIA_ROOT=/var/data/media`) so uploads survive redeploys |
+| Images | Service filesystem (free plan) | Demo listing photos are kept with the code in `backend/demo_photos/` and copied in on each deploy, so they survive restarts; a paid plan adds a persistent disk at `/var/data` (`MEDIA_ROOT=/var/data/media`) so uploads survive redeploys |
 | Static files | WhiteNoise | Compressed, cache-busted admin/DRF assets |
 | Secrets | Render environment | `SECRET_KEY` (generated), `ADMIN_EMAIL`/`ADMIN_PASSWORD`, `GEMINI_API_KEY`, `CORS_ALLOWED_ORIGINS`, `FRONTEND_URL`, SMTP settings |
 
@@ -838,7 +838,7 @@ Step-by-step instructions and a post-deployment checklist: [DEPLOYMENT.md](DEPLO
 2. **Messages update by polling** every 5 seconds (notifications every 30 s), not instantly via WebSockets.
 3. **Email needs SMTP in production:** without SMTP settings, verification/reset emails only appear in the server log. The live site needs a mail account (for example a Gmail app password), or an admin must verify students by hand.
 4. **Stock is a simple count:** a listing has one price and one condition for all its units; there are no variants such as sizes or colours.
-5. **Image storage on Render** needs a paid instance for a persistent disk; on the free tier, uploaded photos are lost on redeploy.
+5. **Image storage on Render** needs a paid instance for a persistent disk; on the free tier, photos uploaded through the website are lost when the server restarts or redeploys (demo listing photos are kept with the code, so they stay).
 6. **Search** corrects spelling only against words that appear in listing titles and categories, and results are not ranked by relevance.
 7. **Recommendations** are rule-based (interests + history), not machine-learned.
 8. **AI output can be wrong**, and students must review it; Gemini usage also depends on the API quota.
@@ -867,7 +867,7 @@ Campus Connect meets its objectives. It provides a secure, verified, campus-only
 
 The React frontend gives a responsive, consistent experience across devices. The Django REST backend enforces every rule on the server: authentication, ownership, valid order transitions, private messaging and input validation. PostgreSQL constraints and row-level locking guarantee that an item can never be sold twice, even under simultaneous requests. The Google Gemini integration adds practical AI help (better listings and a shopping assistant) while keeping the API key secure and every AI output under the student's control.
 
-A test suite of 248 automated tests, including the complete buyer–seller workflow in a real browser, verifies the system and found and fixed real defects during development. The project is organised for GitHub submission and ready to deploy on Vercel and Render.
+A test suite of 267 automated tests, including the complete buyer–seller workflow in a real browser, verifies the system and found and fixed real defects during development. The project is organised for GitHub submission and ready to deploy on Vercel and Render.
 
 ---
 

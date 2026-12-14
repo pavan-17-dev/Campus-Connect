@@ -10,6 +10,10 @@ files are missing from MEDIA_ROOT and fixes them:
    into MEDIA_ROOT.
 2. If it can't be found and belongs to a demo listing, a new demo image is generated.
    With --regenerate-all, a placeholder is generated for every missing product photo.
+
+It first copies the real photos in backend/demo_photos/ into place (see
+products/demo_photos.py), so demo listings with a photo there get that photo back
+instead of a generated card.
 """
 import shutil
 from pathlib import Path
@@ -19,6 +23,7 @@ from django.core.files.storage import default_storage
 from django.core.management.base import BaseCommand
 
 from accounts.models import StudentProfile
+from products.demo_photos import sync_demo_photos
 from products.management.commands.seed_demo_data import PRODUCTS, make_image
 from products.models import Category, ProductImage
 
@@ -49,6 +54,8 @@ class Command(BaseCommand):
     def handle(self, *args, dry_run=False, regenerate_all=False, **options):
         media_root = Path(settings.MEDIA_ROOT)
         self.stdout.write(f"MEDIA_ROOT = {media_root}")
+        if not dry_run:
+            sync_demo_photos(log=self.stdout.write)
         counts = {"ok": 0, "moved": 0, "regenerated": 0, "missing": 0}
 
         def find_misplaced(name):

@@ -17,6 +17,7 @@ from PIL import Image, ImageDraw
 
 from messaging import services as chat
 from orders import services as order_services
+from products.demo_photos import sync_demo_photos
 from products.models import Category, Product, ProductImage
 
 User = get_user_model()
@@ -181,6 +182,10 @@ class Command(BaseCommand):
             chat.send_message(conversation, laptop.seller, "Hey! Yes, it is. Are you looking for it for coding?")
             chat.send_message(conversation, buyer, "Yes, mostly for DSA and web dev projects. How is the battery?")
             chat.send_message(conversation, laptop.seller, "About 4 hours with normal use. Can we meet at the main gate at 4 PM?")
+
+        if not options["no_images"]:
+            # Real photos from backend/demo_photos/ replace the generated title cards.
+            sync_demo_photos(log=self.stdout.write)
 
         self.stdout.write(self.style.SUCCESS(
             f"Demo data ready: {len(users) + 1} students, {len(products)} listings. "

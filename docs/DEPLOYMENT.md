@@ -33,13 +33,13 @@ The **backend + database run on Render** and the **frontend runs on Vercel**. Yo
    - creates and updates the database tables (`migrate`);
    - creates your admin login from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (only if it doesn't exist yet);
    - adds the demo students and listings (`SEED_DEMO_DATA=True`; anything that already exists is skipped);
-   - restores the demo photos, which the free plan deletes on every deploy.
+   - copies the real photos from `backend/demo_photos/` onto the demo listings and recreates the generated photos of the rest, because the free plan deletes uploaded files on every restart and deploy.
 
    The start command is `gunicorn`, and Render checks `GET /api/health/` before switching to the new version.
 5. When the service says **Live**, open `https://<your-api>.onrender.com/api/health/` (the address is at the top of the service page). It should show `{"status": "ok", "database": "ok"}`.
 
 **Free plan limitations:**
-- Uploaded photos are deleted whenever the service restarts or redeploys (the demo photos are recreated automatically).
+- Photos uploaded through the website are deleted whenever the service restarts (also when it falls asleep) or redeploys. Demo listing photos are part of the code, so they come back automatically; see "Real photos for the demo listings" below.
 - The service sleeps after about 15 minutes without visitors, so the first request can take 30–60 s.
 - Free databases expire after a limited period, and a workspace can only have one free database (check Render's pricing page).
 
@@ -72,6 +72,9 @@ Use this if the Blueprint doesn't work for you.
    ```bash
    python -c "import secrets; print(secrets.token_urlsafe(50))"
    ```
+
+### Real photos for the demo listings (free)
+Photos in `backend/demo_photos/` are part of the code, so they survive restarts on the free plan. Name each photo after its listing (for example `casio-calculator.jpg`, and `casio-calculator-2.jpg` for a second one), put it in that folder and push to `main`; Render rebuilds and shows it. The file names for all 18 demo listings are in [backend/demo_photos/README.md](../backend/demo_photos/README.md). On your own computer, `python manage.py demo_photos` applies them straight away.
 
 ### Keeping uploaded photos (paid)
 Switch the web service to the **Starter** instance type, add a **Disk** (mount path `/var/data`, 1 GB) and the variable `MEDIA_ROOT=/var/data/media`. A disk isn't attached during builds, so with `MEDIA_ROOT` set the build stops writing photos: load the demo data once from the service's **Shell** with `python manage.py seed_demo_data`.
@@ -191,7 +194,8 @@ Tick each item using the deployed URLs:
 | Build fails with `Permission denied: ./build.sh` | The file lost its "executable" flag | Change the build command to `bash build.sh` |
 | Build fails while running `migrate` | Database error | Read the last lines of the build log; check `DATABASE_URL` points at the database |
 | Deploy stays "in progress", then says the health check failed | Older code answered Render's health check with 400 | Deploy from the latest `main` (the health check now always answers) |
-| Uploaded photos disappear | Free instance without a disk | See "Keeping uploaded photos (paid)" in Step 1 |
+| Uploaded photos disappear | Free instance without a disk | For demo listings, put the photos in `backend/demo_photos/` (Step 1); for everything else see "Keeping uploaded photos (paid)" |
+| A photo in `backend/demo_photos/` isn't used | Its file name matches no listing, or it isn't a JPG/PNG/WEBP | Search the build log for `skip  demo_photos/`; it names the file and the reason |
 | AI says "not configured" | `GEMINI_API_KEY` missing | Add it in Render → Environment |
 | AI says "busy" (429) | Gemini quota or rate limit | Wait a minute; check your quota in Google AI Studio |
 | Refreshing `/dashboard` on Vercel gives 404 | Root directory isn't `frontend` | `vercel.json` must be in the deployed root |

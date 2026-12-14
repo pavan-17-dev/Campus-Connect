@@ -55,7 +55,9 @@ backend/
 │   ├── filters.py              # ?category= ?min_price= ?condition= …
 │   ├── permissions.py          # only the seller edits; seller or admin deletes
 │   ├── migrations/0002_default_categories.py
-│   └── management/commands/seed_demo_data.py
+│   ├── demo_photos.py          # copies demo_photos/ onto the demo listings
+│   └── management/commands/    # seed_demo_data, demo_photos
+├── demo_photos/                # real photos for the demo listings (kept in Git, see its README)
 ├── orders/                     # Order model + services.py (transactional state changes)
 ├── messaging/                  # Conversation, Message + services.py
 ├── notifications/              # Notification model, services.py (created on order/message events), API
@@ -112,9 +114,12 @@ python -c "import secrets; print(secrets.token_urlsafe(50))"
 ```bash
 python manage.py migrate                 # also creates the default categories
 python manage.py seed_demo_data          # optional: demo students, 18 listings, an order, a chat
+python manage.py demo_photos             # optional: use your photos in demo_photos/ for the demo listings
 python manage.py createsuperuser         # your own admin account
 ```
 The demo accounts all use the password `CampusDemo@2026` (change it with `--password`), e.g. `demo.student@bmsce.ac.in`. Add `--with-admin` to also create `admin@campusconnect.ac.in`.
+
+The demo listings get simple generated pictures. To show real photos instead, put them in [`demo_photos/`](demo_photos/README.md), named after the listing (e.g. `casio-calculator.jpg`), and run `python manage.py demo_photos`. `seed_demo_data`, `repair_media` and every Render build apply them too, and because they are part of the code they survive restarts on Render's free plan.
 
 ### 6. Run
 ```bash
@@ -356,11 +361,11 @@ Inputs are validated before reaching Gemini (length limits, no links or prompt-i
 ```bash
 cd backend
 source .venv/bin/activate
-python manage.py test                     # all 193 tests
+python manage.py test                     # all 204 tests
 python manage.py test orders              # one app
 python manage.py test core.tests.test_workflow -v 2   # the 10-step marketplace workflow
 ```
-The 193 tests cover authentication and email verification (including the HTML email and the admin commands), profiles, products and images, search, spelling correction, related items and filters, multi-unit stock, the order lifecycle and **concurrent orders** (PostgreSQL row locking), messaging privacy, notifications, the wishlist, the AI endpoints (Gemini is mocked, so no key is needed), database constraints and transactions, and the full register-to-completed-order workflow. They run against PostgreSQL using `DATABASE_URL` (the user needs `CREATEDB`).
+The 204 tests cover authentication and email verification (including the HTML email and the admin commands), profiles, products and images, search, spelling correction, related items and filters, real demo photos that survive restarts, multi-unit stock, the order lifecycle and **concurrent orders** (PostgreSQL row locking), messaging privacy, notifications, the wishlist, the AI endpoints (Gemini is mocked, so no key is needed), database constraints and transactions, and the full register-to-completed-order workflow. They run against PostgreSQL using `DATABASE_URL` (the user needs `CREATEDB`).
 
 Frontend unit tests and Playwright browser tests: see [docs/TESTING.md](../docs/TESTING.md).
 
@@ -379,7 +384,7 @@ This repository includes a [`render.yaml`](../render.yaml) Blueprint that create
    - `FRONTEND_URL`: the same Vercel URL
    - `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`: optional, for real verification emails
 4. Deploy. On each deploy Render runs:
-   - **Build:** `./build.sh`: installs requirements, `collectstatic`, `migrate`, `ensure_admin` (creates the admin if missing), `seed_demo_data` (when `SEED_DEMO_DATA=True`) and `repair_media` (recreates demo photos)
+   - **Build:** `./build.sh`: installs requirements, `collectstatic`, `migrate`, `ensure_admin` (creates the admin if missing), `seed_demo_data` (when `SEED_DEMO_DATA=True`) and `repair_media` (copies the photos from `demo_photos/` and recreates the other demo photos)
    - **Start:** `gunicorn config.wsgi:application`
    - **Health check:** `/api/health/`, answered by `core.middleware.HealthCheckMiddleware` before the host and HTTPS checks, because Render calls it directly
 

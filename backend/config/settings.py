@@ -267,6 +267,8 @@ SERVE_MEDIA = env_bool("SERVE_MEDIA", DEBUG)
 # Upload limits
 MAX_IMAGE_SIZE_MB = int(os.getenv("MAX_IMAGE_SIZE_MB", "5"))
 MAX_IMAGES_PER_PRODUCT = int(os.getenv("MAX_IMAGES_PER_PRODUCT", "5"))
+# Real photos for the demo listings, kept with the code (see demo_photos/README.md).
+DEMO_PHOTOS_DIR = BASE_DIR / "demo_photos"
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 
